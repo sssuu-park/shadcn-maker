@@ -28,6 +28,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { Toggle } from "@/components/ui/toggle"
 import { Label } from "@/components/ui/label"
 import { Input } from "@/components/ui/input"
+import { ALIGNMENT_CLASS, ColumnCell, readColumn } from "@/widgets/table-columns"
 import { bool, num, str, type FieldSpec, type Props, type WidgetDef } from "@/widgets/types"
 import { Bell, BarChart3, FileText, House, Inbox, LayoutDashboard, Settings, Users } from "lucide-react"
 
@@ -436,7 +437,16 @@ function SidebarNavWidget(p: Props) {
   )
 }
 
+function dataTableColumns(p: Props) {
+  return [
+    readColumn(p, 0, "Name"),
+    readColumn(p, 1, "Status", "badge"),
+    readColumn(p, 2, "Email", "muted"),
+  ]
+}
+
 function DataTableWidget(p: Props) {
+  const columns = dataTableColumns(p)
   const rows = str(p, "rows", "Ada Lovelace,Active,ada@acme.io\nGrace Hopper,Invited,grace@acme.io\nAlan Turing,Active,alan@acme.io\nKatherine J.,Suspended,kat@acme.io")
     .split("\n")
     .map((l) => l.split(",").map((c) => c.trim()))
@@ -454,9 +464,9 @@ function DataTableWidget(p: Props) {
               <TableHead className="w-10">
                 <Checkbox aria-label="Select all" />
               </TableHead>
-              <TableHead>Name</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead>Email</TableHead>
+              {columns.map((column, i) => (
+                <TableHead key={i} className={ALIGNMENT_CLASS[column.headerAlignment]}>{column.header}</TableHead>
+              ))}
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -465,11 +475,15 @@ function DataTableWidget(p: Props) {
                 <TableCell>
                   <Checkbox aria-label={`Select ${r[0]}`} />
                 </TableCell>
-                <TableCell className="font-medium">{r[0]}</TableCell>
-                <TableCell>
-                  <Badge variant={r[1] === "Suspended" ? "destructive" : "outline"}>{r[1]}</Badge>
-                </TableCell>
-                <TableCell className="text-muted-foreground">{r[2]}</TableCell>
+                {columns.map((column, j) => (
+                  <ColumnCell
+                    key={j}
+                    column={column}
+                    value={r[j]}
+                    className={j === 0 ? "font-medium" : undefined}
+                    autoVariant={r[j] === "Suspended" ? "destructive" : "outline"}
+                  />
+                ))}
               </TableRow>
             ))}
           </TableBody>
@@ -529,5 +543,5 @@ export const MORE_WIDGETS: WidgetDef[] = [
   def({ type: "aspect-ratio", label: "Aspect ratio", category: "layout", description: "Media placeholder in a fixed ratio", size: { w: 480, h: 270 }, defaults: { ratio: "16:9", label: "Image placeholder" }, fields: [f.select("ratio", "Ratio", ["16:9", "4:3", "1:1", "3:4"]), f.text("label", "Label")], primaryText: "label", component: AspectRatioWidget }),
   def({ type: "accordion", label: "Accordion", category: "layout", description: "Collapsible sections", size: { w: 480, h: 280 }, defaults: { titles: "Is it accessible?,Is it styled?,Is it animated?", body: "Yes. It adheres to the WAI-ARIA design pattern." }, fields: [f.text("titles", "Section titles (comma)"), f.area("body", "Section body")], component: AccordionWidget }),
   def({ type: "sidebar-nav", label: "Sidebar nav", category: "layout", description: "Vertical navigation (Button variants)", size: { w: 260, h: 440 }, defaults: { brand: "Acme Inc.", items: "Home,Dashboard,Analytics,Customers,Documents,Settings", active: "Dashboard" }, fields: [f.text("brand", "Brand"), f.text("items", "Items (comma)"), f.text("active", "Active item")], primaryText: "brand", component: SidebarNavWidget }),
-  def({ type: "data-table", label: "Data table", category: "data", description: "Table with checkboxes, badges and pagination", size: { w: 760, h: 380 }, defaults: { title: "Team members", subtitle: "Select rows to bulk-edit", rows: "Ada Lovelace,Active,ada@acme.io\nGrace Hopper,Invited,grace@acme.io\nAlan Turing,Active,alan@acme.io\nKatherine J.,Suspended,kat@acme.io", footer: "2 of 4 row(s) selected" }, fields: [f.text("title", "Title"), f.text("subtitle", "Description"), f.area("rows", "Rows (name,status,email)"), f.text("footer", "Footer")], primaryText: "title", component: DataTableWidget }),
+  def({ type: "data-table", label: "Data table", category: "data", description: "Table with checkboxes, badges and pagination", size: { w: 760, h: 380 }, defaults: { title: "Team members", subtitle: "Select rows to bulk-edit", rows: "Ada Lovelace,Active,ada@acme.io\nGrace Hopper,Invited,grace@acme.io\nAlan Turing,Active,alan@acme.io\nKatherine J.,Suspended,kat@acme.io", footer: "2 of 4 row(s) selected" }, fields: [f.text("title", "Title"), f.text("subtitle", "Description"), f.area("rows", "Rows (name,status,email)"), f.text("footer", "Footer")], columns: dataTableColumns, primaryText: "title", component: DataTableWidget }),
 ]

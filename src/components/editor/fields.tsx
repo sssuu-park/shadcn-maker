@@ -71,7 +71,7 @@ export function FieldControl({ spec, value, onChange }: { spec: FieldSpec; value
       <div className="grid min-w-0 gap-1.5">
         <Label htmlFor={id}>{spec.label}</Label>
         <Select value={String(value ?? "")} onValueChange={(v) => onChange(v)}>
-          <SelectTrigger id={id} className="w-full">
+          <SelectTrigger id={id} className="w-full min-w-0">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>

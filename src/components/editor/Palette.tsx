@@ -1,6 +1,8 @@
 import { useMemo, useState, type KeyboardEvent, type PointerEvent as RPointerEvent } from "react"
 import { createPortal } from "react-dom"
-import { Search } from "lucide-react"
+import { ChevronDown, Search } from "lucide-react"
+
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 
 import { Input } from "@/components/ui/input"
 import { ScrollArea } from "@/components/ui/scroll-area"
@@ -16,6 +18,7 @@ interface Ghost {
 export function Palette() {
   const [query, setQuery] = useState("")
   const [ghost, setGhost] = useState<Ghost | null>(null)
+  const [open, setOpen] = useState<Record<string, boolean>>({})
   const groups = useMemo(() => widgetsByCategory(query), [query])
 
   // Pointer-based drag so it works the same with mouse, pen and touch. A press without movement
@@ -79,32 +82,41 @@ export function Palette() {
         <p className="text-xs text-muted-foreground">Drag onto the artboard, or click to add at center.</p>
       </div>
       <ScrollArea className="min-h-0 flex-1">
-        <div className="space-y-4 p-3">
+        <div className="space-y-2 p-3">
           {groups.length === 0 && <p className="text-sm text-muted-foreground">No widgets match “{query}”.</p>}
           {groups.map((g) => (
-            <section key={g.id} aria-label={g.label}>
-              <h3 className="mb-1.5 px-1 text-xs font-medium tracking-wide text-muted-foreground uppercase">
-                {g.label} <span className="font-normal">({g.items.length})</span>
-              </h3>
-              <div className="grid gap-1">
-                {g.items.map((w) => (
-                  <button
-                    key={w.type}
-                    type="button"
-                    data-palette-item={w.type}
-                    title={w.description}
-                    onPointerDown={(e) => startDrag(e, w.type)}
-                    onKeyDown={(e) => onKey(e, w.type)}
-                    className="flex w-full touch-none cursor-grab items-center justify-between gap-2 rounded-md border bg-card px-2.5 py-1.5 text-left text-sm transition-colors select-none hover:bg-accent active:cursor-grabbing"
-                  >
-                    <span className="truncate">{w.label}</span>
-                    <span className="shrink-0 text-[10px] text-muted-foreground tabular-nums">
-                      {w.size.w}×{w.size.h}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            </section>
+            <Collapsible key={g.id} open={!!query || open[g.id] !== false} onOpenChange={(v) => setOpen((o) => ({ ...o, [g.id]: v }))} aria-label={g.label}>
+              <CollapsibleTrigger className="group flex w-full items-center justify-between rounded-md px-1.5 py-1 text-xs font-medium tracking-wide text-muted-foreground uppercase hover:bg-accent">
+                <span>
+                  {g.label} <span className="font-normal">({g.items.length})</span>
+                </span>
+                <ChevronDown className="size-4 transition-transform group-data-[state=closed]:-rotate-90" />
+              </CollapsibleTrigger>
+              <CollapsibleContent className="mt-1 grid gap-1">
+                {g.items.map((w) => {
+                  const Icon = w.icon
+                  return (
+                    <button
+                      key={w.type}
+                      type="button"
+                      data-palette-item={w.type}
+                      title={w.description}
+                      onPointerDown={(e) => startDrag(e, w.type)}
+                      onKeyDown={(e) => onKey(e, w.type)}
+                      className="flex w-full touch-none cursor-grab items-center gap-2.5 rounded-md border bg-card px-2 py-1.5 text-left text-sm transition-colors select-none hover:bg-accent active:cursor-grabbing"
+                    >
+                      <span className="flex size-7 shrink-0 items-center justify-center rounded-md border bg-muted/50">
+                        {Icon && <Icon className="size-4 text-muted-foreground" />}
+                      </span>
+                      <span className="min-w-0 flex-1 truncate">{w.label}</span>
+                      <span className="shrink-0 text-[10px] text-muted-foreground tabular-nums">
+                        {w.size.w}×{w.size.h}
+                      </span>
+                    </button>
+                  )
+                })}
+              </CollapsibleContent>
+            </Collapsible>
           ))}
         </div>
       </ScrollArea>

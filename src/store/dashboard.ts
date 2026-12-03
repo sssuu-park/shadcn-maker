@@ -1,5 +1,6 @@
 import { create } from "zustand"
 
+import { DEFAULT_PRESET, THEME_PRESETS } from "@/lib/theme-presets"
 import { createDefaultWidgets, makeWidget, uid } from "@/store/defaults"
 import { WIDGET_MAP } from "@/widgets/registry"
 import type { Props, PropValue } from "@/widgets/types"
@@ -76,6 +77,8 @@ export interface DashboardState extends Snapshot {
   setZoom: (z: number) => void
   setFitZoom: (z: number) => void
   setZoomMode: (mode: "fit" | "manual") => void
+  applyPreset: (id: string) => void
+  align: (where: AlignWhere) => void
   undo: () => void
   redo: () => void
   replaceAll: (data: Snapshot) => void
@@ -120,7 +123,13 @@ interface Saved {
   snap: boolean
 }
 
-const EMPTY_OVERRIDES = (): Record<ThemeMode, TokenMap> => ({ light: {}, dark: {} })
+export type AlignWhere = "left" | "center-x" | "right" | "top" | "center-y" | "bottom"
+
+/** Overrides for both modes taken from a theme preset (defaults to the colorful blue preset). */
+export function presetOverrides(id: string = DEFAULT_PRESET): Record<ThemeMode, TokenMap> {
+  const p = THEME_PRESETS.find((t) => t.id === id) ?? THEME_PRESETS.find((t) => t.id === DEFAULT_PRESET)!
+  return { light: { ...p.light }, dark: { ...p.dark } }
+}
 
 /** Validates untrusted layout JSON (localStorage or an imported file). Returns null when unusable. */
 export function parseLayout(raw: unknown): { widgets: WidgetInstance[]; theme: ThemeState } | null {
@@ -147,7 +156,7 @@ export function parseLayout(raw: unknown): { widgets: WidgetInstance[]; theme: T
     widgets.push({ id: w.id, type: def.type, ...geo, props })
   }
   const t = (r.theme ?? {}) as Partial<ThemeState>
-  const overrides = EMPTY_OVERRIDES()
+  const overrides = t.overrides ? { light: {}, dark: {} } as Record<ThemeMode, TokenMap> : presetOverrides()
   if (t.overrides) {
     for (const mode of ["light", "dark"] as const) {
       const m = t.overrides[mode]
@@ -188,7 +197,7 @@ const parsed = saved ? parseLayout(saved) : null
 
 export const useDashboard = create<DashboardState>()((set, get) => ({
   widgets: parsed?.widgets.length ? parsed.widgets : createDefaultWidgets(),
-  theme: parsed?.theme ?? { mode: "light", overrides: EMPTY_OVERRIDES() },
+  theme: parsed?.theme ?? { mode: "light", overrides: presetOverrides() },
   selectedId: null,
   showGrid: saved?.showGrid ?? true,
   snap: saved?.snap ?? true,
@@ -321,6 +330,26 @@ export const useDashboard = create<DashboardState>()((set, get) => ({
   setFitZoom: (z) => set({ zoom: clamp(Math.round(z * 100) / 100, ZOOM_MIN, ZOOM_MAX) }),
   setZoomMode: (mode) => set({ zoomMode: mode }),
 
+  applyPreset: (id) => {
+    const s = get()
+    set({ ...historyPatch(s), theme: { mode: s.theme.mode, overrides: presetOverrides(id) } })
+  },
+
+  align: (where) => {
+    const s = get()
+    const w = s.widgets.find((x) => x.id === s.selectedId)
+    if (!w) return
+    const pos = {
+      left: { x: 0 },
+      "center-x": { x: Math.round((CANVAS_W - w.w) / 2) },
+      right: { x: CANVAS_W - w.w },
+      top: { y: 0 },
+      "center-y": { y: Math.round((CANVAS_H - w.h) / 2) },
+      bottom: { y: CANVAS_H - w.h },
+    }[where]
+    get().setGeometry(w.id, pos)
+  },
+
   undo: () => {
     const s = get()
     const prev = s.past[s.past.length - 1]
@@ -363,7 +392,7 @@ export const useDashboard = create<DashboardState>()((set, get) => ({
     const s = get()
     set({
       widgets: createDefaultWidgets(),
-      theme: { mode: s.theme.mode, overrides: EMPTY_OVERRIDES() },
+      theme: s.theme,
       selectedId: null,
       past: pushPast(s.past, snapshotOf(s)),
       future: [],

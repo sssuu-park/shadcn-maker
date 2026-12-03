@@ -12,6 +12,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Textarea } from "@/components/ui/textarea"
 import { cssColorToHex, resolveColor } from "@/lib/color"
 import { COLOR_TOKENS, SWATCH_TOKENS } from "@/lib/theme"
+import { DEFAULT_PRESET, THEME_PRESETS } from "@/lib/theme-presets"
 import { CANVAS_H, CANVAS_W, useDashboard, type ThemeMode, type WidgetInstance } from "@/store/dashboard"
 import { WIDGET_MAP } from "@/widgets/registry"
 import { str, type FieldSpec, type PropValue } from "@/widgets/types"
@@ -33,8 +34,10 @@ function WidgetInspector({ widget }: { widget: WidgetInstance }) {
   const geo = (g: Partial<Pick<WidgetInstance, "x" | "y" | "w" | "h">>, key: string) =>
     useDashboard.getState().setGeometry(widget.id, g, { key: `geo:${widget.id}:${key}` })
 
-  const content = def.fields.filter((f) => f.kind !== "color")
+  const content = def.fields.filter((f) => f.kind !== "color" && f.group !== "appearance")
   const colors = def.fields.filter((f) => f.kind === "color")
+  const appearance = def.fields.filter((f) => f.group === "appearance")
+  const align = useDashboard((s) => s.align)
 
   return (
     <ScrollArea className="h-full">
@@ -68,6 +71,19 @@ function WidgetInspector({ widget }: { widget: WidgetInstance }) {
         <Separator />
 
         <section className="space-y-3">
+          <SectionTitle>Align to artboard</SectionTitle>
+          <div className="grid grid-cols-3 gap-1">
+            {(["left", "center-x", "right", "top", "center-y", "bottom"] as const).map((where) => (
+              <Button key={where} size="sm" variant="outline" onClick={() => align(where)} aria-label={`Align ${where}`}>
+                {ALIGN_LABEL[where]}
+              </Button>
+            ))}
+          </div>
+        </section>
+
+        <Separator />
+
+        <section className="space-y-3">
           <SectionTitle>Position &amp; size</SectionTitle>
           <div className="grid grid-cols-2 gap-2">
             <NumberField label="X" value={widget.x} min={0} max={CANVAS_W} onChange={(v) => geo({ x: v }, "x")} />
@@ -91,6 +107,14 @@ function WidgetInspector({ widget }: { widget: WidgetInstance }) {
 
         <Separator />
         <section className="space-y-3">
+          <SectionTitle>Appearance</SectionTitle>
+          {appearance.map((f) => (
+            <FieldControl key={f.key} spec={f} value={widget.props[f.key]} onChange={(v) => set(widget.id, f.key, v, { key: `app:${widget.id}:${f.key}` })} />
+          ))}
+        </section>
+
+        <Separator />
+        <section className="space-y-3">
           <SectionTitle>Colors</SectionTitle>
           <p className="text-xs text-muted-foreground">Empty means the theme default. Swatches pick a theme color.</p>
           {colors.map((f) => (
@@ -106,6 +130,15 @@ function WidgetInspector({ widget }: { widget: WidgetInstance }) {
       </div>
     </ScrollArea>
   )
+}
+
+const ALIGN_LABEL: Record<string, string> = {
+  left: "Left",
+  "center-x": "Center",
+  right: "Right",
+  top: "Top",
+  "center-y": "Middle",
+  bottom: "Bottom",
 }
 
 function defaultToken(key: string): string {
@@ -226,7 +259,7 @@ function ColorField({ label, value, fallbackToken, onChange }: { label: string; 
           className="size-8 shrink-0 cursor-pointer rounded-md border bg-transparent p-0.5"
         />
         <Input
-          value={isDefault ? "" : value}
+          value={isDefault ? "" : /^#/.test(value) ? value : shown}
           placeholder={isDefault ? `theme (${shown})` : "#rrggbb"}
           onChange={(e) => onChange(e.target.value)}
           className="h-8 font-mono text-xs"
@@ -255,10 +288,8 @@ function ThemePanel() {
   const overrides = useDashboard((s) => s.theme.overrides[s.theme.mode])
   const setTheme = useDashboard((s) => s.setTheme)
   const setToken = useDashboard((s) => s.setToken)
-  const reset = () => {
-    for (const { token } of COLOR_TOKENS) if (overrides[token]) setToken(token, null)
-    if (overrides.radius) setToken("radius", null)
-  }
+  const applyPreset = useDashboard((s) => s.applyPreset)
+  const reset = () => applyPreset(DEFAULT_PRESET)
   return (
     <ScrollArea className="h-full">
       <div className="space-y-5 p-4">
@@ -266,6 +297,28 @@ function ThemePanel() {
           <div className="text-base font-semibold">Theme</div>
           <p className="text-xs text-muted-foreground">Nothing selected. Changes apply live to the artboard in the chosen mode.</p>
         </div>
+        <section className="space-y-2">
+          <SectionTitle>Preset</SectionTitle>
+          <div className="grid grid-cols-2 gap-1.5">
+            {THEME_PRESETS.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                aria-label={`Apply ${p.label} theme`}
+                onClick={() => applyPreset(p.id)}
+                className="flex items-center justify-between gap-2 rounded-md border bg-card px-2 py-1.5 text-left text-xs hover:bg-accent"
+              >
+                <span className="font-medium">{p.label}</span>
+                <span className="flex gap-0.5">
+                  {["chart-1", "chart-2", "chart-3", "chart-4", "chart-5"].map((t) => (
+                    <span key={t} className="size-2.5 rounded-full border" style={{ background: p.light[t] }} />
+                  ))}
+                </span>
+              </button>
+            ))}
+          </div>
+          <p className="text-xs text-muted-foreground">Presets set light and dark tokens. Editing a token below customizes it.</p>
+        </section>
         <Tabs value={mode} onValueChange={(v) => setTheme(v as ThemeMode)}>
           <TabsList className="w-full">
             <TabsTrigger value="light" className="flex-1">Light</TabsTrigger>

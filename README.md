@@ -9,22 +9,24 @@ shadcn/ui가 제공하는 컴포넌트와 차트 블록만으로 대시보드를
 ## 기능
 
 - **아트보드**: 1920×1080 고정 캔버스. 화면 크기에 맞추는 Fit과 25–200% 수동 줌을 지원합니다. 격자 표시와 8px 스냅을 켜고 끌 수 있습니다.
-- **팔레트**: 검색 가능한 위젯 목록. 드래그해서 아트보드에 놓거나, 클릭(또는 Enter)하면 가운데에 추가됩니다.
+- **팔레트**: 검색 가능하고 카테고리를 접을 수 있는 위젯 목록(아이콘 포함). 드래그해서 아트보드에 놓거나, 클릭(또는 Enter)하면 가운데에 추가됩니다.
 - **편집**: 이동(드래그), 크기 조절(8방향 핸들), 선택, 삭제(Delete), 복제(Ctrl/⌘+D), 방향키 이동(Shift는 10px), 레이어 순서(`[` `]`, 맨 앞/뒤 버튼).
-- **인스펙터**: X/Y/W/H 숫자 입력(드래그와 양방향 동기화), 위젯별 텍스트·변형(variant/size) 속성, 배경/글자/테두리 색, 차트 시리즈 색(`chart-1..5`). 색은 컬러 피커, hex 입력, 테마 토큰 스와치로 고를 수 있습니다. 텍스트 위젯은 더블클릭으로 바로 편집합니다.
-- **테마 패널**: 선택된 위젯이 없을 때 표시. Light/Dark 전환, shadcn 토큰(background, card, primary, chart-1..5 등)과 radius를 실시간으로 바꿉니다.
+- **인스펙터**: X/Y/W/H 숫자 입력(드래그와 양방향 동기화), 위젯별 텍스트·변형(variant/size) 속성, 배경/글자/테두리 색, 차트 시리즈 색(`chart-1..5`), 외형(투명도, 모서리 radius, 패딩, shadcn shadow 단계 xs–xl), 아트보드 기준 정렬(좌/가운데/우/상/중/하). 색은 컬러 피커, hex 입력, 테마 토큰 스와치로 고를 수 있습니다. 텍스트 위젯은 더블클릭으로 바로 편집합니다.
+- **테마 패널**: 선택된 위젯이 없을 때 표시. 프리셋 12종(shadcn 공식 neutral/stone/zinc/gray/slate + 컬러 blue/green/orange/rose/violet/yellow/red)을 원클릭으로 적용하고, Light/Dark 토큰과 radius를 실시간으로 바꿉니다. 기본값은 blue 프리셋입니다.
 - **미리보기**: 켜면 위젯 내부(탭, 스위치, 차트 툴팁 등)가 실제로 동작합니다.
 - **저장**: 레이아웃은 localStorage에 자동 저장(실패해도 편집은 계속됨). Export/Import(JSON), Reset, Undo/Redo(Ctrl/⌘+Z, Shift+Ctrl/⌘+Z).
 
-## 포함된 위젯
+## 포함된 위젯 (82종)
 
 | 카테고리 | 위젯 |
 |---|---|
-| Charts (25) | Area: default, gradient, stacked, step, interactive / Bar: default, horizontal, stacked, labels / Line: default, dots, multiple, step / Pie: donut, labels, stacked, interactive / Radar: default, dots, multiple, grid fill / Radial: simple, stacked, text, shape |
-| Cards / KPI | Stat card, Progress card, Text card |
-| Data | Table, Badge, Progress, Avatar, Alert |
-| Inputs / Controls | Button, Input, Select, Switch, Checkbox, Tabs, Calendar, Slider, Toggle group |
-| Layout / Typography | Heading, Paragraph, List, Separator |
+| Charts (37) | Area, Bar, Line, Pie, Radar, Radial, Tooltip 계열 shadcn 차트 블록 (아래 목록) |
+| Cards / KPI (5) | Stat card, Progress card, Text card, Card (header/content/footer), Carousel |
+| Data (11) | Table, Data table (checkbox + badge + pagination), Badge, Progress, Avatar, Alert, Skeleton, Spinner, Empty, Item, Scroll list |
+| Inputs / Controls (18) | Button, Button group, Input, Input group, Textarea, Field, Select, Switch, Checkbox, Radio group, Toggle, Toggle group, Tabs, Calendar, Slider, Pagination, Tooltip (preview), Hover card (preview) |
+| Layout / Typography (11) | Heading, Paragraph, List, Separator, Breadcrumb, Kbd, Navigation menu, Menubar, Accordion, Aspect ratio, Sidebar nav |
+
+차트 variant 목록: Area (default, gradient, stacked, step, interactive, linear, legend), Bar (default, horizontal, stacked, labels, mixed, negative), Line (default, dots, multiple, step, linear), Pie (donut, labels, stacked, interactive, legend), Radar (default, dots, multiple, grid fill, legend), Radial (simple, stacked, text, shape, grid), Tooltip (default, advanced, icons, indicator line).
 
 ## 로컬 개발
 

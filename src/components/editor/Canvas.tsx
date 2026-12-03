@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as R
 import { themeVars } from "@/lib/theme"
 import { cn } from "@/lib/utils"
 import { CANVAS_H, CANVAS_W, GRID, MIN_H, MIN_W, useDashboard, type Snapshot, type WidgetInstance } from "@/store/dashboard"
-import { frameStyle } from "@/widgets/frame-style"
+import { contentStyle, frameClass, frameStyle } from "@/widgets/frame-style"
 import { WIDGET_MAP } from "@/widgets/registry"
 
 type DragKind = "move" | "n" | "s" | "e" | "w" | "ne" | "nw" | "se" | "sw"
@@ -194,10 +194,12 @@ function WidgetNode({
   return (
     <div className="absolute" style={{ left: w.x, top: w.y, width: w.w, height: w.h }} data-widget={w.id} data-widget-type={w.type}>
       <div
-        className={cn("absolute inset-0 overflow-hidden rounded-xl", !preview && "pointer-events-none")}
+        className={cn("absolute inset-0 overflow-hidden", !preview && "pointer-events-none", frameClass(w.props))}
         style={frameStyle(w.props)}
       >
-        {Comp && <Comp {...w.props} />}
+        <div className="absolute" style={contentStyle(w.props)}>
+          {Comp && <Comp {...w.props} />}
+        </div>
       </div>
       {!preview && (
         <div
@@ -209,8 +211,8 @@ function WidgetNode({
       {selected && !preview && (
         <>
           <div
-            className="pointer-events-none absolute inset-0 rounded-xl"
-            style={{ outline: `${2 / zoom}px solid #3b82f6`, outlineOffset: `${2 / zoom}px` }}
+            className="pointer-events-none absolute inset-0"
+            style={{ outline: `${2 / zoom}px solid #3b82f6`, outlineOffset: `${2 / zoom}px`, borderRadius: w.props.radius ? `${Number(w.props.radius)}px` : undefined }}
           />
           {HANDLES.map((h) => (
             <div
@@ -231,7 +233,7 @@ function WidgetNode({
         </>
       )}
       {selected && preview && (
-        <div className="pointer-events-none absolute inset-0 rounded-xl" style={{ outline: `${2 / zoom}px solid #3b82f6` }} />
+        <div className="pointer-events-none absolute inset-0" style={{ outline: `${2 / zoom}px solid #3b82f6` }} />
       )}
     </div>
   )

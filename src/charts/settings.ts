@@ -1,5 +1,7 @@
 import { addDays, addMonths, addWeeks, format, isValid, parseISO } from "date-fns"
 
+import { serializeCsv, type ChartCsv } from "./csv"
+
 // Settings model for every chart widget. Stored on the widget instance as `chart`, so it rides along
 // with undo/redo, autosave and JSON export/import. Missing or invalid fields fall back to defaults.
 
@@ -30,6 +32,7 @@ export interface ChartSettings {
   title: string
   description: string
   footer: string
+  csv?: ChartCsv
   data: { unit: DateUnit; start: string; labels: string[]; series: SeriesCfg[] }
   xAxis: { show: boolean; title: string; format: string; interval: number; rotation: number; tickLine: boolean; axisLine: boolean }
   yAxis: {
@@ -73,7 +76,8 @@ export interface ChartPreset {
   /** Category labels, required when unit is "custom". Point count comes from series[0].values. */
   labels?: string[]
   series: { name: string; values: number[]; color?: string; group?: string }[]
-  settings?: DeepPartial<Omit<ChartSettings, "data" | "title" | "description" | "footer">>
+  csvHeaders?: { x: string; group: string; series: string; value: string }
+  settings?: DeepPartial<Omit<ChartSettings, "csv" | "data" | "title" | "description" | "footer">>
 }
 
 export const MIN_POINTS = 3
@@ -230,10 +234,34 @@ function normalizeData(raw: unknown, base: ChartSettings["data"]): ChartSettings
 }
 
 /** Builds valid chart settings from untrusted JSON, filling anything missing from `base`. */
-export function normalize(raw: unknown, base: ChartSettings): ChartSettings {
+export function normalize(raw: unknown, base: ChartSettings, kind: ChartKind, csvHeaders?: ChartPreset["csvHeaders"]): ChartSettings {
   const r = isObj(raw) ? raw : {}
   const merged = mergeInto(base, r) as ChartSettings
-  return { ...merged, data: normalizeData(r.data, base.data) }
+  const data = normalizeData(r.data, base.data)
+  const csv = readCsv(r.csv) ?? serializeCsv(data, kind, csvHeaders)
+  return { ...merged, data, csv }
+}
+
+function readCsv(raw: unknown): ChartCsv | undefined {
+  if (!isObj(raw) || typeof raw.text !== "string" || !isObj(raw.mapping)) return
+  const { format, x, columns, series, value, group, split } = raw.mapping
+  if ((format === "wide" || format === "long") && typeof x === "string" &&
+      Array.isArray(columns) && columns.every((column) => typeof column === "string") &&
+      typeof series === "string" && typeof value === "string" && typeof group === "string" && typeof split === "string") {
+    return { text: raw.text, mapping: { format, x, columns, series, value, group, split } }
+  }
+}
+
+export function syncCsv(previous: ChartSettings, next: ChartSettings, kind: ChartKind): ChartSettings {
+  if (next.data === previous.data || next.csv !== previous.csv) return next
+  const before = previous.data.series
+  const after = next.data.series
+  if (previous.data.labels === next.data.labels && before.length === after.length && before.every((sr, i) =>
+    sr.name === after[i].name && sr.group === after[i].group && sr.values === after[i].values
+  )) return next
+  const mapping = previous.csv?.mapping
+  const headers = mapping?.format === "long" && kind !== "pie" && kind !== "radial" ? mapping : undefined
+  return { ...next, csv: serializeCsv(next.data, kind, headers) }
 }
 
 /** Initial settings for a preset (the block's original copy and sample data). */
@@ -252,7 +280,7 @@ export function buildSettings(p: ChartPreset): ChartSettings {
       series: p.series.map((s) => ({ name: s.name, color: s.color ?? "", visible: true, values: s.values, group: s.group ?? "" })),
     },
   }
-  return normalize(raw, BASE_SETTINGS)
+  return normalize(raw, BASE_SETTINGS, p.kind, p.csvHeaders)
 }
 
 // ---------- data operations (pure) ----------
@@ -349,16 +377,19 @@ export function seriesColor(sr: SeriesCfg | undefined, j: number): string {
 }
 
 /**
- * Resolved color of every series. An explicit color wins; otherwise the chart-N token is chosen by the
- * series' position inside its stack group, so "20s" in Male and "20s" in Female share a color.
- * Without groups this is the plain series index.
+ * CSV stacks match palette colors by segment name. Sample stacks use the position within each group.
+ * An explicit series color takes precedence over the palette.
  */
-export function seriesColors(series: SeriesCfg[]): string[] {
+export function seriesColors(series: SeriesCfg[], csv?: ChartCsv): string[] {
+  const matchNames = Boolean(csv?.mapping.group || csv?.mapping.split)
+  const names = new Map<string, number>()
   const seen = new Map<string, number>()
   return series.map((sr) => {
     const k = seen.get(sr.group) ?? 0
     seen.set(sr.group, k + 1)
-    return sr.color || `var(--chart-${(k % PALETTE_SIZE) + 1})`
+    if (matchNames && !names.has(sr.name)) names.set(sr.name, names.size)
+    const index = names.get(sr.name) ?? k
+    return sr.color || `var(--chart-${(index % PALETTE_SIZE) + 1})`
   })
 }
 

@@ -1,6 +1,6 @@
 import { create } from "zustand"
 
-import { buildSettings, normalize, type ChartSettings } from "@/charts/settings"
+import { buildSettings, normalize, syncCsv, type ChartSettings } from "@/charts/settings"
 import { findChartPalette, MATCH_THEME } from "@/lib/chart-palettes"
 import { DEFAULT_PRESET, THEME_PRESETS } from "@/lib/theme-presets"
 import { createDefaultWidgets, makeWidget, uid } from "@/store/defaults"
@@ -194,7 +194,7 @@ export function parseLayout(raw: unknown): Snapshot | null {
     if (def.chart) {
       const base = buildSettings(def.chart)
       const rawChart = w.chart && typeof w.chart === "object" && !Array.isArray(w.chart) ? (w.chart as Record<string, unknown>) : null
-      chart = normalize(rawChart ?? legacyChartFields(savedProps), base)
+      chart = normalize(rawChart ?? legacyChartFields(savedProps), base, def.chart.kind, def.chart.csvHeaders)
       if (!rawChart) {
         chart.data.series.forEach((sr, i) => {
           const c = savedProps[`c${i + 1}`]
@@ -317,8 +317,10 @@ export const useDashboard = create<DashboardState>()((set, get) => ({
     const s = get()
     const target = s.widgets.find((w) => w.id === id)
     if (!target?.chart) return
-    const chart = fn(target.chart)
-    if (chart === target.chart) return
+    const next = fn(target.chart)
+    if (next === target.chart) return
+    const kind = WIDGET_MAP[target.type]?.chart?.kind
+    const chart = kind ? syncCsv(target.chart, next, kind) : next
     set({
       ...historyPatch(s, opts),
       widgets: s.widgets.map((w) => (w.id === id ? { ...w, chart } : w)),

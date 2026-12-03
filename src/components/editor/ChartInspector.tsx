@@ -1,5 +1,4 @@
 import { useEffect, useId, useState, type ReactNode } from "react"
-import { ChevronDown, ChevronUp } from "lucide-react"
 
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion"
 import { Button } from "@/components/ui/button"
@@ -21,7 +20,6 @@ import {
   MAX_STACK_GROUPS,
   maxSeriesPerGroup,
   MIN_POINTS,
-  moveGroup,
   NUM_FORMATS,
   renameGroup,
   seriesColors,
@@ -57,9 +55,7 @@ const SHAPE_LAYOUTS = [
   { value: "percent", label: "100%" },
 ] as const
 
-// Stacking control shown first in Layout. Stacked and 100% need at least two series to mean anything,
-// so a single-series chart gets a hint with a one-click "Add series".
-function LayoutPicker({ label, value, options, seriesCount, onChange, onAddSeries }: { label: string; value: string; options: readonly Opt[]; seriesCount: number; onChange: (v: string) => void; onAddSeries: () => void }) {
+function LayoutPicker({ label, value, options, seriesCount, seriesControl, onChange }: { label: string; value: string; options: readonly Opt[]; seriesCount: number; seriesControl: string; onChange: (v: string) => void }) {
   const needsSeries = value !== options[0].value && seriesCount < 2
   return (
     <div className="grid gap-1.5">
@@ -80,10 +76,9 @@ function LayoutPicker({ label, value, options, seriesCount, onChange, onAddSerie
         ))}
       </ToggleGroup>
       {needsSeries && (
-        <div className="flex items-center justify-between gap-2 rounded-md border border-dashed bg-muted/40 px-2 py-1.5 text-xs text-muted-foreground">
-          <span>Needs 2+ series to stack.</span>
-          <Button size="sm" variant="secondary" className="h-6 px-2 text-xs" onClick={onAddSeries}>Add series</Button>
-        </div>
+        <p className="rounded-md border border-dashed bg-muted/40 px-2 py-1.5 text-xs text-muted-foreground">
+          Needs 2+ series to stack. Increase {seriesControl} in Data.
+        </p>
       )}
     </div>
   )
@@ -112,7 +107,6 @@ export function ChartInspector({ widget }: { widget: WidgetInstance }) {
   const groupCount = Math.min(groups.length, MAX_STACK_GROUPS)
   const maxSlots = stackedBar ? maxSeriesPerGroup(groupCount) : MAX_SERIES
   const seriesPerGroup = Math.min(maxSlots, Math.max(1, ...groups.map((g) => g.indices.length)))
-  const groupOptions = groups.map(({ name }, i) => ({ value: String(i), label: name || "Default group" }))
   const columns = stackedBar ? groups.flatMap((g) => g.indices) : Array.from({ length: single ? 1 : c.data.series.length }, (_, i) => i)
 
   return (
@@ -227,14 +221,6 @@ export function ChartInspector({ widget }: { widget: WidgetInstance }) {
                 fallbackToken={colors[j]}
                 onChange={(v) => apply((cur) => setSeries(cur, j, { color: v }), `scolor:${j}`)}
               />
-              {stackedBar && (
-                <Sel
-                  label="Stack group"
-                  value={String(groups.findIndex(({ name }) => name === sr.group))}
-                  options={groupOptions}
-                  onChange={(v) => apply((cur) => setSeries(cur, j, { group: groups[Number(v)].name }))}
-                />
-              )}
               <div className="flex items-center justify-between">
                 <Label className="text-xs">Visible</Label>
                 <Switch checked={sr.visible} onCheckedChange={(v) => apply((cur) => setSeries(cur, j, { visible: v }))} aria-label={`Series ${j + 1} visible`} />
@@ -248,18 +234,9 @@ export function ChartInspector({ widget }: { widget: WidgetInstance }) {
             <Sw label="Group name above each stack" checked={c.bar.groupLabels} onChange={(v) => patch("bar.groupLabels", v)} />
             <div className="space-y-1.5">
               {groups.map(({ name: g }, k) => (
-                <div key={g} className="flex items-center gap-1">
-                  <CommitText label={`Group ${k + 1} name`} value={g} placeholder="Default group" onCommit={(v) => apply((cur) => renameGroup(cur, g, v))} />
-                  <Button size="icon" variant="ghost" className="size-7 shrink-0" aria-label={`Move ${g || "default group"} up`} disabled={k === 0} onClick={() => apply((cur) => moveGroup(cur, g, -1))}>
-                    <ChevronUp />
-                  </Button>
-                  <Button size="icon" variant="ghost" className="size-7 shrink-0" aria-label={`Move ${g || "default group"} down`} disabled={k === groups.length - 1} onClick={() => apply((cur) => moveGroup(cur, g, 1))}>
-                    <ChevronDown />
-                  </Button>
-                </div>
+                <CommitText key={g} label={`Group ${k + 1} name`} value={g} placeholder="Default group" onCommit={(v) => apply((cur) => renameGroup(cur, g, v))} />
               ))}
             </div>
-            <p className="text-xs text-muted-foreground">Series in the same group stack together. Groups sit side by side in Stacked and 100% layouts. Colors repeat by position inside each group, so matching series share a color.</p>
           </Group>
         )}
 
@@ -297,8 +274,8 @@ export function ChartInspector({ widget }: { widget: WidgetInstance }) {
               value={kind === "bar" ? c.bar.layout : c.shape.layout}
               options={kind === "bar" ? BAR_LAYOUTS : SHAPE_LAYOUTS}
               seriesCount={c.data.series.length}
+              seriesControl={stackedBar ? "Series per group" : "Series"}
               onChange={(v) => patch(kind === "bar" ? "bar.layout" : "shape.layout", v)}
-              onAddSeries={() => apply((cur) => stackedBar ? generateStacks(cur, genMode, 1, 2) : setSeriesCount(cur, 2))}
             />
           )}
           {kind === "bar" && c.bar.layout !== "grouped" && groups.length > 1 && (
@@ -420,7 +397,7 @@ function CommitText({ label, value, placeholder, onCommit }: { label: string; va
     setDraft(value)
   }
   return (
-    <div className="grid min-w-0 flex-1 gap-1.5">
+    <div className="grid min-w-0 gap-1.5">
       <Label htmlFor={id} className="sr-only">{label}</Label>
       <Input
         id={id}

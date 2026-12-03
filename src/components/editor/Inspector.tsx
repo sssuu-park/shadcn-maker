@@ -8,7 +8,7 @@ import { Separator } from "@/components/ui/separator"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { COLOR_TOKENS } from "@/lib/theme"
 import { DEFAULT_PRESET, THEME_PRESETS } from "@/lib/theme-presets"
-import { CANVAS_H, CANVAS_W, useDashboard, type ThemeMode, type WidgetInstance } from "@/store/dashboard"
+import { CANVAS_W, clampCanvasH, DEFAULT_CANVAS_H, FOLD_H, MAX_CANVAS_H, useDashboard, type ThemeMode, type WidgetInstance } from "@/store/dashboard"
 import { WIDGET_MAP } from "@/widgets/registry"
 import { ChartInspector } from "@/components/editor/ChartInspector"
 import { ColorField, defaultToken, FieldControl, NumberField, SectionTitle } from "@/components/editor/fields"
@@ -31,6 +31,7 @@ function WidgetInspector({ widget }: { widget: WidgetInstance }) {
   const colors = def.fields.filter((f) => f.kind === "color")
   const appearance = def.fields.filter((f) => f.group === "appearance")
   const align = useDashboard((s) => s.align)
+  const canvasH = useDashboard((s) => s.canvasH)
 
   return (
     <ScrollArea className="h-full">
@@ -80,9 +81,9 @@ function WidgetInspector({ widget }: { widget: WidgetInstance }) {
           <SectionTitle>Position &amp; size</SectionTitle>
           <div className="grid grid-cols-2 gap-2">
             <NumberField label="X" value={widget.x} min={0} max={CANVAS_W} onChange={(v) => geo({ x: v }, "x")} />
-            <NumberField label="Y" value={widget.y} min={0} max={CANVAS_H} onChange={(v) => geo({ y: v }, "y")} />
+            <NumberField label="Y" value={widget.y} min={0} max={canvasH} onChange={(v) => geo({ y: v }, "y")} />
             <NumberField label="W" value={widget.w} min={120} max={CANVAS_W} onChange={(v) => geo({ w: v }, "w")} />
-            <NumberField label="H" value={widget.h} min={64} max={CANVAS_H} onChange={(v) => geo({ h: v }, "h")} />
+            <NumberField label="H" value={widget.h} min={64} max={canvasH} onChange={(v) => geo({ h: v }, "h")} />
           </div>
         </section>
 
@@ -141,6 +142,44 @@ const ALIGN_LABEL: Record<string, string> = {
   bottom: "Bottom",
 }
 
+function CanvasSection() {
+  const canvasH = useDashboard((s) => s.canvasH)
+  const setCanvasH = useDashboard((s) => s.setCanvasH)
+  const growCanvas = useDashboard((s) => s.growCanvas)
+  const fitCanvasToContent = useDashboard((s) => s.fitCanvasToContent)
+  const presets = [DEFAULT_CANVAS_H, 1620, 2160, 3240]
+  return (
+    <section className="space-y-3">
+      <div className="space-y-1">
+        <SectionTitle>Canvas</SectionTitle>
+        <p className="text-xs text-muted-foreground">
+          Width is fixed at 1920. Taller canvases scroll in the editor and in Present mode. Dashed lines mark each 1080px screen fold.
+        </p>
+      </div>
+      <div className="grid grid-cols-[1fr_auto] items-end gap-2">
+        <NumberField label="Height (px)" value={canvasH} min={FOLD_H} max={MAX_CANVAS_H} step={8} onChange={(v) => setCanvasH(clampCanvasH(v), { key: "canvas-h" })} />
+        <span className="pb-2 text-xs text-muted-foreground tabular-nums">{canvasH / FOLD_H} fold{canvasH > FOLD_H ? "s" : ""}</span>
+      </div>
+      <div className="grid grid-cols-4 gap-1">
+        {presets.map((h) => (
+          <Button key={h} size="sm" variant={canvasH === h ? "default" : "outline"} onClick={() => setCanvasH(h)} aria-label={`Canvas height ${h}`}>
+            {h}
+          </Button>
+        ))}
+      </div>
+      <div className="grid grid-cols-2 gap-1.5">
+        <Button size="sm" variant="outline" onClick={growCanvas} disabled={canvasH >= MAX_CANVAS_H}>
+          + Add {FOLD_H}px
+        </Button>
+        <Button size="sm" variant="outline" onClick={fitCanvasToContent}>
+          Fit to content
+        </Button>
+      </div>
+      <p className="text-xs text-muted-foreground">Drag the bottom edge of the artboard to resize (8px steps).</p>
+    </section>
+  )
+}
+
 function ThemePanel() {
   const mode = useDashboard((s) => s.theme.mode)
   const overrides = useDashboard((s) => s.theme.overrides[s.theme.mode])
@@ -151,6 +190,8 @@ function ThemePanel() {
   return (
     <ScrollArea className="h-full">
       <div className="space-y-5 p-4">
+        <CanvasSection />
+        <Separator />
         <div className="space-y-1">
           <div className="text-base font-semibold">Theme</div>
           <p className="text-xs text-muted-foreground">Nothing selected. Changes apply live to the artboard in the chosen mode.</p>

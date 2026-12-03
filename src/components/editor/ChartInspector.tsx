@@ -14,24 +14,27 @@ import {
   DATE_UNITS,
   formatLabel,
   generateData,
-  generateStacks,
+  isStackedBar,
   MAX_POINTS,
   MAX_SERIES,
-  MAX_STACK_GROUPS,
-  maxSeriesPerGroup,
   MIN_POINTS,
   NUM_FORMATS,
-  renameGroup,
+  PALETTE_SIZE,
+  seriesColor,
   seriesColors,
   setCount,
   setLabel,
   setPath,
   setSeries,
   setSeriesCount,
+  setSplitLabel,
+  setStackGroup,
   setStart,
   setUnit,
   setValue,
-  stackColumns,
+  splitColumns,
+  stackGroupLabel,
+  stackGroups,
   TYPO_KEYS,
   TYPO_LABELS,
   type ChartSettings,
@@ -56,8 +59,9 @@ const SHAPE_LAYOUTS = [
   { value: "percent", label: "100%" },
 ] as const
 
-function LayoutPicker({ label, value, options, seriesCount, seriesControl, onChange }: { label: string; value: string; options: readonly Opt[]; seriesCount: number; seriesControl: string; onChange: (v: string) => void }) {
-  const needsSeries = value !== options[0].value && seriesCount < 2
+const STACK_SWATCHES = Array.from({ length: PALETTE_SIZE }, (_, i) => `chart-${i + 1}`)
+
+function LayoutPicker({ label, value, options, showSeriesHint, onChange }: { label: string; value: string; options: readonly Opt[]; showSeriesHint: boolean; onChange: (v: string) => void }) {
   return (
     <div className="grid gap-1.5">
       <Label className="text-xs">{label}</Label>
@@ -76,9 +80,9 @@ function LayoutPicker({ label, value, options, seriesCount, seriesControl, onCha
           </ToggleGroupItem>
         ))}
       </ToggleGroup>
-      {needsSeries && (
+      {showSeriesHint && value !== options[0].value && (
         <p className="rounded-md border border-dashed bg-muted/40 px-2 py-1.5 text-xs text-muted-foreground">
-          Needs 2+ series to stack. Increase {seriesControl} in Data.
+          Needs 2+ series to stack. Increase Series in Data.
         </p>
       )}
     </div>
@@ -103,12 +107,12 @@ export function ChartInspector({ widget }: { widget: WidgetInstance }) {
   const fmtOptions: Opt[] = isDate ? DATE_FORMATS : [{ value: "raw", label: "Raw text" }]
   const single = (kind === "pie" && !c.pie.rings) || kind === "radial"
   const colors = seriesColors(c.data.series, c.csv)
-  const stackedBar = kind === "bar" && c.bar.layout !== "grouped"
-  const groups = stackedBar ? stackColumns(c.data.series) : []
-  const groupCount = Math.min(groups.length, MAX_STACK_GROUPS)
-  const maxSlots = stackedBar ? maxSeriesPerGroup(groupCount) : MAX_SERIES
-  const seriesPerGroup = Math.min(maxSlots, Math.max(1, ...groups.map((g) => g.indices.length)))
-  const columns = stackedBar ? groups.flatMap((g) => g.indices) : Array.from({ length: single ? 1 : c.data.series.length }, (_, i) => i)
+  const stackedBar = isStackedBar(kind, c)
+  const groups = stackedBar ? stackGroups(c.data.series) : []
+  const groupLabels = new Map(groups.map((sr) => [sr.name, stackGroupLabel(sr)]))
+  const splits = stackedBar ? splitColumns(c.data.series) : []
+  const showSplits = stackedBar && Boolean(c.csv?.mapping.group || splits.some(({ name }) => name))
+  const columns = stackedBar ? splits.flatMap(({ indices }) => indices) : Array.from({ length: single ? 1 : c.data.series.length }, (_, i) => i)
 
   return (
     <section className="min-w-0 space-y-2">
@@ -141,14 +145,7 @@ export function ChartInspector({ widget }: { widget: WidgetInstance }) {
           <details className="min-w-0 rounded-md border p-2">
             <summary className="cursor-pointer text-xs font-medium">Generate sample data</summary>
             <div className="mt-2 space-y-3">
-              {stackedBar ? (
-                <div className="grid min-w-0 grid-cols-2 gap-2">
-                  <CountField label="Stack groups" value={groupCount} min={1} max={MAX_STACK_GROUPS}
-                    onCommit={(n) => apply((cur) => generateStacks(cur, genMode, n, seriesPerGroup))} />
-                  <CountField label="Series per group" value={seriesPerGroup} min={1} max={maxSlots}
-                    onCommit={(n) => apply((cur) => generateStacks(cur, genMode, groupCount, n))} />
-                </div>
-              ) : (
+              {!stackedBar && (
                 <Sel
                   label="Series"
                   value={String(c.data.series.length)}
@@ -164,7 +161,7 @@ export function ChartInspector({ widget }: { widget: WidgetInstance }) {
                       aria-pressed={stackedBar ? mode === genMode : undefined}
                       onClick={() => {
                         setGenMode(mode)
-                        apply((cur) => stackedBar ? generateStacks(cur, mode, groupCount, seriesPerGroup) : generateData(cur, mode))
+                        apply((cur) => generateData(cur, mode))
                       }}>
                       {mode[0].toUpperCase() + mode.slice(1)}
                     </Button>
@@ -173,25 +170,25 @@ export function ChartInspector({ widget }: { widget: WidgetInstance }) {
               </div>
             </div>
           </details>
-          <div className="max-h-64 overflow-auto rounded-md border">
+          <div className="max-h-64 min-w-0 overflow-auto rounded-md border">
             <table className="w-full min-w-max text-xs">
-              {stackedBar && <colgroup span={1} />}
-              {groups.map(({ name, indices }) => <colgroup key={name} span={indices.length} />)}
+              {showSplits && <colgroup span={1} />}
+              {showSplits && splits.map(({ name, indices }) => <colgroup key={name} span={indices.length} />)}
               <thead className="sticky top-0 bg-background">
-                {stackedBar && (
+                {showSplits && (
                   <tr className="text-left text-muted-foreground">
                     <th rowSpan={2} scope="col" className="px-2 py-1 font-medium">Point</th>
-                    {groups.map(({ name, indices }) => (
+                    {splits.map(({ name, label, indices }) => (
                       <th key={name} colSpan={indices.length} scope="colgroup" className="border-b border-l px-2 py-1 font-medium">
-                        {name || "Default group"}
+                        {label || "Blank"}
                       </th>
                     ))}
                   </tr>
                 )}
                 <tr className="text-left text-muted-foreground">
-                  {!stackedBar && <th scope="col" className="px-2 py-1 font-medium">{single ? "Slice" : "Point"}</th>}
+                  {!showSplits && <th scope="col" className="px-2 py-1 font-medium">{single ? "Slice" : "Point"}</th>}
                   {columns.map((j) => (
-                    <th key={j} scope="col" className="px-2 py-1 font-medium">{c.data.series[j].name}</th>
+                    <th key={j} scope="col" className="px-2 py-1 font-medium">{groupLabels.get(c.data.series[j].name) ?? c.data.series[j].name}</th>
                   ))}
                 </tr>
               </thead>
@@ -218,30 +215,45 @@ export function ChartInspector({ widget }: { widget: WidgetInstance }) {
           {single && <p className="text-xs text-muted-foreground">{kind === "pie" ? "Pie" : "Radial"} uses the first series for slice or ring values.</p>}
         </Group>
 
-        <Group value="series" title="Series">
-          {c.data.series.map((sr, j) => (
-            <div key={j} className="space-y-2 rounded-md border p-2">
-              <Tx label={`Name ${j + 1}`} value={sr.name} onChange={(v) => apply((cur) => setSeries(cur, j, { name: v }), `sname:${j}`)} />
-              <ColorField
-                label="Color"
-                value={sr.color}
-                fallbackToken={colors[j]}
-                onChange={(v) => apply((cur) => setSeries(cur, j, { color: v }), `scolor:${j}`)}
-              />
-              <div className="flex items-center justify-between">
-                <Label className="text-xs">Visible</Label>
-                <Switch checked={sr.visible} onCheckedChange={(v) => apply((cur) => setSeries(cur, j, { visible: v }))} aria-label={`Series ${j + 1} visible`} />
+        {stackedBar ? (
+          <Group value="stack-groups" title="Stack groups">
+            {groups.map((sr, j) => (
+              <div key={sr.name} className="space-y-2 rounded-md border p-2">
+                <Tx label={`Name ${j + 1}`} value={stackGroupLabel(sr)}
+                  onChange={(v) => apply((cur) => setStackGroup(cur, sr.name, { stackGroupLabel: v }), `stack-name:${j}`)} />
+                <ColorField label="Color" value={sr.color} fallbackToken={seriesColor(undefined, j)} swatches={STACK_SWATCHES}
+                  onChange={(v) => apply((cur) => setStackGroup(cur, sr.name, { color: v }), `stack-color:${j}`)} />
+                <Sw label="Visible" checked={sr.visible} onChange={(v) => apply((cur) => setStackGroup(cur, sr.name, { visible: v }))} />
               </div>
-            </div>
-          ))}
-        </Group>
+            ))}
+          </Group>
+        ) : (
+          <Group value="series" title="Series">
+            {c.data.series.map((sr, j) => (
+              <div key={j} className="space-y-2 rounded-md border p-2">
+                <Tx label={`Name ${j + 1}`} value={sr.name} onChange={(v) => apply((cur) => setSeries(cur, j, { name: v }), `sname:${j}`)} />
+                <ColorField
+                  label="Color"
+                  value={sr.color}
+                  fallbackToken={colors[j]}
+                  onChange={(v) => apply((cur) => setSeries(cur, j, { color: v }), `scolor:${j}`)}
+                />
+                <div className="flex items-center justify-between">
+                  <Label className="text-xs">Visible</Label>
+                  <Switch checked={sr.visible} onCheckedChange={(v) => apply((cur) => setSeries(cur, j, { visible: v }))} aria-label={`Series ${j + 1} visible`} />
+                </div>
+              </div>
+            ))}
+          </Group>
+        )}
 
-        {stackedBar && (
-          <Group value="stacks" title="Stack groups">
-            <Sw label="Group name above each stack" checked={c.bar.groupLabels} onChange={(v) => patch("bar.groupLabels", v)} />
+        {showSplits && (
+          <Group value="splits" title="Splits">
+            <Sw label="Label above each stack" checked={c.bar.groupLabels} onChange={(v) => patch("bar.groupLabels", v)} />
             <div className="space-y-1.5">
-              {groups.map(({ name: g }, k) => (
-                <CommitText key={g} label={`Group ${k + 1} name`} value={g} placeholder="Default group" onCommit={(v) => apply((cur) => renameGroup(cur, g, v))} />
+              {splits.map(({ name, label }, j) => (
+                <Tx key={name} label={`Split ${j + 1} label`} value={label}
+                  onChange={(v) => apply((cur) => setSplitLabel(cur, name, v), `split-label:${j}`)} />
               ))}
             </div>
           </Group>
@@ -280,15 +292,9 @@ export function ChartInspector({ widget }: { widget: WidgetInstance }) {
               label={kind === "bar" ? "Bar layout" : "Series layout"}
               value={kind === "bar" ? c.bar.layout : c.shape.layout}
               options={kind === "bar" ? BAR_LAYOUTS : SHAPE_LAYOUTS}
-              seriesCount={c.data.series.length}
-              seriesControl={stackedBar ? "Series per group" : "Series"}
+              showSeriesHint={kind !== "bar" && c.data.series.length < 2}
               onChange={(v) => patch(kind === "bar" ? "bar.layout" : "shape.layout", v)}
             />
-          )}
-          {kind === "bar" && c.bar.layout !== "grouped" && groups.length > 1 && (
-            <p className="rounded-md border border-dashed bg-muted/40 px-2 py-1.5 text-xs text-muted-foreground">
-              {groups.length} stack groups: each group stacks separately and the groups sit side by side per category.
-            </p>
           )}
           {kind === "bar" && (
             <div className="space-y-3 rounded-md border p-2">
@@ -313,7 +319,7 @@ export function ChartInspector({ widget }: { widget: WidgetInstance }) {
               <NumRow label="Bar radius px" value={c.bar.radius} min={0} max={24} onChange={(v) => patch("bar.radius", v)} />
               <NumRow label="Category gap %" value={c.bar.categoryGap} min={0} max={90} onChange={(v) => patch("bar.categoryGap", v)} />
               <NumRow label="Gap between bars px" value={c.bar.barGap} min={0} max={30} onChange={(v) => patch("bar.barGap", v)} />
-              <Tx label="Negative value color (empty = off)" value={c.bar.negativeColor} onChange={(v) => patch("bar.negativeColor", v)} />
+              {!stackedBar && <Tx label="Negative value color (empty = off)" value={c.bar.negativeColor} onChange={(v) => patch("bar.negativeColor", v)} />}
             </>
           )}
           {(kind === "area" || kind === "line") && (
@@ -391,31 +397,6 @@ export function ChartInspector({ widget }: { widget: WidgetInstance }) {
         </Group>
       </Accordion>
     </section>
-  )
-}
-
-// Apply group labels on blur or Enter, since renaming changes the group key.
-function CommitText({ label, value, placeholder, onCommit }: { label: string; value: string; placeholder: string; onCommit: (v: string) => void }) {
-  const id = useId()
-  const [draft, setDraft] = useState(value)
-  useEffect(() => setDraft(value), [value])
-  const commit = () => {
-    if (draft !== value) onCommit(draft)
-    setDraft(value)
-  }
-  return (
-    <div className="grid min-w-0 gap-1.5">
-      <Label htmlFor={id} className="sr-only">{label}</Label>
-      <Input
-        id={id}
-        value={draft}
-        placeholder={placeholder}
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={commit}
-        onKeyDown={(e) => e.key === "Enter" && commit()}
-        className="h-8"
-      />
-    </div>
   )
 }
 
@@ -502,12 +483,12 @@ function NullNumber({ label, value, onChange }: { label: string; value: number |
 }
 
 // Commit on blur or Enter so intermediate digits don't resize the data.
-function CountField({ label, value, min = MIN_POINTS, max = MAX_POINTS, onCommit }: { label: string; value: number; min?: number; max?: number; onCommit: (n: number) => void }) {
+function CountField({ label, value, onCommit }: { label: string; value: number; onCommit: (n: number) => void }) {
   const id = useId()
   const [draft, setDraft] = useState(String(value))
   useEffect(() => setDraft(String(value)), [value])
   const commit = () => {
-    const n = draft !== "" && Number.isFinite(Number(draft)) ? clamp(Math.round(Number(draft)), min, max) : value
+    const n = draft !== "" && Number.isFinite(Number(draft)) ? clamp(Math.round(Number(draft)), MIN_POINTS, MAX_POINTS) : value
     if (n !== value) onCommit(n)
     setDraft(String(n))
   }
@@ -517,8 +498,8 @@ function CountField({ label, value, min = MIN_POINTS, max = MAX_POINTS, onCommit
       <Input
         id={id}
         type="number"
-        min={min}
-        max={max}
+        min={MIN_POINTS}
+        max={MAX_POINTS}
         value={draft}
         onChange={(e) => setDraft(e.target.value)}
         onBlur={commit}

@@ -113,7 +113,7 @@ export function FieldControl({ spec, value, onChange }: { spec: FieldSpec; value
   )
 }
 
-export function ColorField({ label, value, fallbackToken, onChange }: { label: string; value: string; fallbackToken: string; onChange: (v: string) => void }) {
+export function ColorField({ label, value, fallbackToken, swatches = SWATCH_TOKENS, onChange }: { label: string; value: string; fallbackToken: string; swatches?: readonly string[]; onChange: (v: string) => void }) {
   // Resolved after commit: the artboard that holds the computed theme tokens may not exist during render.
   const theme = useDashboard((s) => s.theme)
   const [shown, setShown] = useState("#000000")
@@ -148,7 +148,7 @@ export function ColorField({ label, value, fallbackToken, onChange }: { label: s
         />
       </div>
       <div className="flex flex-wrap gap-1">
-        {SWATCH_TOKENS.map((t) => (
+        {swatches.map((t) => (
           <button
             key={t}
             type="button"

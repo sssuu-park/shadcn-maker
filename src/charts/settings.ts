@@ -24,8 +24,10 @@ export interface SeriesCfg {
   color: string
   visible: boolean
   values: number[]
-  /** Bar stack group. Series with the same non-empty group stack together; different groups sit side by side (Stacked / 100%). "" = the default group. */
+  /** Split value for stacked bars. An empty value is the unsplit stack. */
   group: string
+  stackGroupLabel?: string
+  splitLabel?: string
 }
 
 export interface ChartSettings {
@@ -47,7 +49,7 @@ export interface ChartSettings {
     position: "left" | "right"
   }
   grid: { horizontal: boolean; vertical: boolean }
-  /** groupLabels writes each stack group's name above its stack (stacked and 100% only). */
+  /** groupLabels writes each split label above its stack (stacked and 100% only). */
   bar: { orientation: "vertical" | "horizontal"; layout: "grouped" | "stacked" | "percent"; radius: number; categoryGap: number; barGap: number; negativeColor: string; groupLabels: boolean }
   shape: { layout: "overlap" | "stacked" | "percent"; curve: Curve; strokeWidth: number; dots: boolean; dotSize: number; fillOpacity: number; gradient: boolean }
   pie: { innerRadius: number; labels: boolean; rings: boolean; centerText: string }
@@ -83,8 +85,6 @@ export interface ChartPreset {
 export const MIN_POINTS = 3
 export const MAX_POINTS = 60
 export const MAX_SERIES = 12
-export const MAX_STACK_GROUPS = 4
-export const MAX_SERIES_PER_GROUP = 6
 /** Size of the chart-N token cycle. */
 export const PALETTE_SIZE = MAX_SERIES
 
@@ -229,6 +229,8 @@ function normalizeData(raw: unknown, base: ChartSettings["data"]): ChartSettings
     visible: sr.visible !== false,
     values: fit(Array.isArray(sr.values) ? sr.values : [], n),
     group: typeof sr.group === "string" ? sr.group : "",
+    ...(typeof sr.stackGroupLabel === "string" && sr.stackGroupLabel ? { stackGroupLabel: sr.stackGroupLabel } : {}),
+    ...(typeof sr.splitLabel === "string" && sr.splitLabel ? { splitLabel: sr.splitLabel } : {}),
   }))
   return { unit, start, labels, series }
 }
@@ -238,7 +240,10 @@ export function normalize(raw: unknown, base: ChartSettings, kind: ChartKind, cs
   const r = isObj(raw) ? raw : {}
   const merged = mergeInto(base, r) as ChartSettings
   const data = normalizeData(r.data, base.data)
-  const csv = readCsv(r.csv) ?? serializeCsv(data, kind, csvHeaders)
+  const csv = readCsv(r.csv) ?? serializeCsv(data, kind, csvHeaders, isStackedBar(kind, merged))
+  if (kind === "bar" && merged.footer === "Each month shows one stack per group\nSeries with the same group stack together") {
+    merged.footer = base.footer
+  }
   return { ...merged, data, csv }
 }
 
@@ -261,7 +266,7 @@ export function syncCsv(previous: ChartSettings, next: ChartSettings, kind: Char
   )) return next
   const mapping = previous.csv?.mapping
   const headers = mapping?.format === "long" && kind !== "pie" && kind !== "radial" ? mapping : undefined
-  return { ...next, csv: serializeCsv(next.data, kind, headers) }
+  return { ...next, csv: serializeCsv(next.data, kind, headers, isStackedBar(kind, next)) }
 }
 
 /** Initial settings for a preset (the block's original copy and sample data). */
@@ -345,9 +350,9 @@ export function setSeriesCount(s: ChartSettings, count: number): ChartSettings {
   return { ...s, data: { ...s.data, series } }
 }
 
-export function generateData(s: ChartSettings, mode: GenMode, series = s.data.series): ChartSettings {
+export function generateData(s: ChartSettings, mode: GenMode): ChartSettings {
   const n = s.data.labels.length
-  return { ...s, data: { ...s.data, series: series.map((sr, j) => ({ ...sr, values: genValues(n, mode, j) })) } }
+  return { ...s, data: { ...s.data, series: s.data.series.map((sr, j) => ({ ...sr, values: genValues(n, mode, j) })) } }
 }
 
 export function setValue(s: ChartSettings, j: number, i: number, v: number): ChartSettings {
@@ -377,8 +382,7 @@ export function seriesColor(sr: SeriesCfg | undefined, j: number): string {
 }
 
 /**
- * CSV stacks match palette colors by segment name. Sample stacks use the position within each group.
- * An explicit series color takes precedence over the palette.
+ * Grouped bars retain the existing CSV color rules.
  */
 export function seriesColors(series: SeriesCfg[], csv?: ChartCsv): string[] {
   const matchNames = Boolean(csv?.mapping.group || csv?.mapping.split)
@@ -399,69 +403,37 @@ export function sliceColor(s: ChartSettings, i: number): string {
   return seriesColor(s.data.series[k], k)
 }
 
-// ---------- stack groups ----------
+// ---------- stacked bars ----------
 
-/** Distinct group names in first-appearance order, "" (default group) included when present. */
-export function groupOrder(series: SeriesCfg[]): string[] {
-  return [...new Set(series.map((sr) => sr.group))]
+export function isStackedBar(kind: ChartKind, s: ChartSettings) {
+  return kind === "bar" && s.bar.layout !== "grouped"
 }
 
-export function stackColumns(series: SeriesCfg[]) {
-  return groupOrder(series).map((name) => ({
-    name,
-    indices: series.flatMap((sr, i) => sr.group === name ? [i] : []),
-  }))
+export function stackGroupLabel(sr: Pick<SeriesCfg, "name" | "stackGroupLabel">) {
+  return sr.stackGroupLabel || sr.name.replace(/^Series (\d+)$/, "Group $1")
 }
 
-export function maxSeriesPerGroup(groups: number): number {
-  return Math.min(MAX_SERIES_PER_GROUP, Math.floor(MAX_SERIES / groups))
-}
-
-export function generateStacks(s: ChartSettings, mode: GenMode, groupCount: number, seriesPerGroup: number): ChartSettings {
-  const groups = clamp(Math.round(groupCount), 1, MAX_STACK_GROUPS)
-  const slots = clamp(Math.round(seriesPerGroup), 1, maxSeriesPerGroup(groups))
-  const previous = stackColumns(s.data.series).slice(0, groups)
-  const names = new Set(previous.map(({ name }) => name))
-  const series: SeriesCfg[] = []
-  for (let g = 0; g < groups; g++) {
-    let group = previous[g]?.name
-    if (!group) {
-      let letter = g
-      do {
-        group = `Group ${String.fromCharCode(65 + letter++)}`
-      } while (names.has(group))
-      names.add(group)
-    }
-    for (let i = 0; i < slots; i++) {
-      const existing = s.data.series[previous[g]?.indices[i]]
-      const color = series[i]?.color ?? existing?.color ?? ""
-      series.push({
-        group,
-        name: existing?.name ?? `Series ${i + 1}`,
-        color,
-        visible: existing?.visible ?? true,
-        values: [],
-      })
-    }
+export function stackGroups(series: SeriesCfg[]) {
+  const groups = new Map<string, SeriesCfg>()
+  for (const sr of series) {
+    if (!groups.has(sr.name)) groups.set(sr.name, sr)
   }
-  return generateData(s, mode, series)
+  return [...groups.values()]
 }
 
-/** Changes a label without merging two stacks. */
-export function renameGroup(s: ChartSettings, from: string, to: string): ChartSettings {
-  const name = to.trim()
-  if (!name || s.data.series.some((sr) => sr.group === name)) return s
-  return { ...s, data: { ...s.data, series: s.data.series.map((sr) => (sr.group === from ? { ...sr, group: name } : sr)) } }
+export function splitColumns(series: SeriesCfg[]) {
+  return [...new Set(series.map((sr) => sr.group))].map((name) => {
+    const indices = series.flatMap((sr, i) => sr.group === name ? [i] : [])
+    return { name, label: series[indices[0]].splitLabel || name, indices }
+  })
 }
 
-/** Swaps a group with its neighbour and re-sorts series so each group stays contiguous. */
-export function moveGroup(s: ChartSettings, group: string, dir: -1 | 1): ChartSettings {
-  const order = groupOrder(s.data.series)
-  const i = order.indexOf(group)
-  const t = i + dir
-  if (i < 0 || t < 0 || t >= order.length) return s
-  ;[order[i], order[t]] = [order[t], order[i]]
-  const rank = new Map(order.map((g, k) => [g, k]))
-  const series = [...s.data.series].sort((a, b) => (rank.get(a.group) ?? 0) - (rank.get(b.group) ?? 0))
+export function setStackGroup(s: ChartSettings, name: string, patch: Partial<Pick<SeriesCfg, "stackGroupLabel" | "color" | "visible">>): ChartSettings {
+  const series = s.data.series.map((sr) => sr.name === name ? { ...sr, ...patch } : sr)
+  return { ...s, data: { ...s.data, series } }
+}
+
+export function setSplitLabel(s: ChartSettings, group: string, splitLabel: string): ChartSettings {
+  const series = s.data.series.map((sr) => sr.group === group ? { ...sr, splitLabel } : sr)
   return { ...s, data: { ...s.data, series } }
 }

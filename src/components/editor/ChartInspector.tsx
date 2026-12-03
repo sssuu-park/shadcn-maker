@@ -6,7 +6,6 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { Textarea } from "@/components/ui/textarea"
 import {
   clamp,
@@ -59,7 +58,7 @@ export function ChartInspector({ widget }: { widget: WidgetInstance }) {
   return (
     <section className="space-y-2">
       <div className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Chart</div>
-      <Accordion type="multiple" defaultValue={["text", "data", ...(kind === "bar" ? ["layout"] : [])]} className="rounded-md border px-3">
+      <Accordion type="multiple" defaultValue={["text", "data"]} className="rounded-md border px-3">
         <Group value="text" title="Text">
           <Tx label="Title" value={c.title} onChange={(v) => patch("title", v)} />
           <Tx label="Description" value={c.description} onChange={(v) => patch("description", v)} />
@@ -180,24 +179,8 @@ export function ChartInspector({ widget }: { widget: WidgetInstance }) {
         <Group value="layout" title="Layout & style">
           {kind === "bar" && (
             <>
-              <div className="grid min-w-0 gap-1.5">
-                <Label className="text-xs">Series layout</Label>
-                <ToggleGroup
-                  type="single"
-                  variant="outline"
-                  size="sm"
-                  value={c.bar.layout}
-                  onValueChange={(v) => v && patch("bar.layout", v)}
-                  aria-label="Series layout"
-                  className="w-full"
-                >
-                  <ToggleGroupItem value="grouped" aria-label="Grouped" className="flex-1">Grouped</ToggleGroupItem>
-                  <ToggleGroupItem value="stacked" aria-label="Stacked" className="flex-1">Stacked</ToggleGroupItem>
-                  <ToggleGroupItem value="percent" aria-label="100% stacked" className="flex-1">100%</ToggleGroupItem>
-                </ToggleGroup>
-                <p className="text-xs text-muted-foreground">Grouped draws each series as its own bar side by side in every category.</p>
-              </div>
               <Sel label="Orientation" value={c.bar.orientation} options={[{ value: "vertical", label: "Vertical" }, { value: "horizontal", label: "Horizontal" }]} onChange={(v) => patch("bar.orientation", v)} />
+              <Sel label="Layout" value={c.bar.layout} options={[{ value: "grouped", label: "Grouped (side by side)" }, { value: "stacked", label: "Stacked" }, { value: "percent", label: "100% stacked" }]} onChange={(v) => patch("bar.layout", v)} />
               <NumRow label="Bar radius px" value={c.bar.radius} min={0} max={24} onChange={(v) => patch("bar.radius", v)} />
               <NumRow label="Category gap %" value={c.bar.categoryGap} min={0} max={90} onChange={(v) => patch("bar.categoryGap", v)} />
               <NumRow label="Gap between bars px" value={c.bar.barGap} min={0} max={30} onChange={(v) => patch("bar.barGap", v)} />

@@ -92,7 +92,7 @@ function ChartCard({ kind, s, lv }: { kind: ChartKind; s: ChartSettings; lv: Lev
   const gid = useId().replace(/[^a-zA-Z0-9]/g, "")
   const T = s.typography
   const series = s.data.series
-  const colors = seriesColors(series)
+  const colors = seriesColors(series, kind === "bar" ? s.csv : undefined)
   const visible = series.map((sr, j) => ({ sr, j, key: `s${j}`, color: colors[j] })).filter((x) => x.sr.visible)
   const config: ChartConfig = Object.fromEntries(series.map((sr, j) => [`s${j}`, { label: sr.name, color: colors[j] }]))
   const rows: Row[] = s.data.labels.map((label, i) => ({

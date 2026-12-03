@@ -38,6 +38,7 @@ import {
   type DateUnit,
   type GenMode,
 } from "@/charts/settings"
+import { ChartCsvEditor } from "@/components/editor/ChartCsvEditor"
 import { ColorField, NumberField } from "@/components/editor/fields"
 import { useDashboard, type WidgetInstance } from "@/store/dashboard"
 import { WIDGET_MAP } from "@/widgets/registry"
@@ -100,8 +101,8 @@ export function ChartInspector({ widget }: { widget: WidgetInstance }) {
   const horizontal = kind === "bar" && c.bar.orientation === "horizontal"
   const isDate = c.data.unit !== "custom"
   const fmtOptions: Opt[] = isDate ? DATE_FORMATS : [{ value: "raw", label: "Raw text" }]
-  const single = kind === "pie" || kind === "radial"
-  const colors = seriesColors(c.data.series)
+  const single = (kind === "pie" && !c.pie.rings) || kind === "radial"
+  const colors = seriesColors(c.data.series, c.csv)
   const stackedBar = kind === "bar" && c.bar.layout !== "grouped"
   const groups = stackedBar ? stackColumns(c.data.series) : []
   const groupCount = Math.min(groups.length, MAX_STACK_GROUPS)
@@ -110,7 +111,7 @@ export function ChartInspector({ widget }: { widget: WidgetInstance }) {
   const columns = stackedBar ? groups.flatMap((g) => g.indices) : Array.from({ length: single ? 1 : c.data.series.length }, (_, i) => i)
 
   return (
-    <section className="space-y-2">
+    <section className="min-w-0 space-y-2">
       <div className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Chart</div>
       <Accordion type="multiple" defaultValue={cartesian ? ["text", "data", "layout"] : ["text", "data"]} className="rounded-md border px-3">
         <Group value="text" title="Text">
@@ -123,6 +124,7 @@ export function ChartInspector({ widget }: { widget: WidgetInstance }) {
         </Group>
 
         <Group value="data" title="Data">
+          <ChartCsvEditor key={id} chart={c} kind={kind} onApply={apply} />
           <CountField label={`Points (${MIN_POINTS}–${MAX_POINTS})`} value={c.data.labels.length} onCommit={(n) => apply((cur) => setCount(cur, n))} />
           <Sel
             label="X unit"
@@ -136,36 +138,41 @@ export function ChartInspector({ widget }: { widget: WidgetInstance }) {
               <Input id={`start-${id}`} type="date" value={c.data.start} onChange={(e) => e.target.value && apply((cur) => setStart(cur, e.target.value))} className="h-8" />
             </div>
           )}
-          {stackedBar ? (
-            <div className="grid min-w-0 grid-cols-2 gap-2">
-              <CountField label="Stack groups" value={groupCount} min={1} max={MAX_STACK_GROUPS}
-                onCommit={(n) => apply((cur) => generateStacks(cur, genMode, n, seriesPerGroup))} />
-              <CountField label="Series per group" value={seriesPerGroup} min={1} max={maxSlots}
-                onCommit={(n) => apply((cur) => generateStacks(cur, genMode, groupCount, n))} />
+          <details className="min-w-0 rounded-md border p-2">
+            <summary className="cursor-pointer text-xs font-medium">Generate sample data</summary>
+            <div className="mt-2 space-y-3">
+              {stackedBar ? (
+                <div className="grid min-w-0 grid-cols-2 gap-2">
+                  <CountField label="Stack groups" value={groupCount} min={1} max={MAX_STACK_GROUPS}
+                    onCommit={(n) => apply((cur) => generateStacks(cur, genMode, n, seriesPerGroup))} />
+                  <CountField label="Series per group" value={seriesPerGroup} min={1} max={maxSlots}
+                    onCommit={(n) => apply((cur) => generateStacks(cur, genMode, groupCount, n))} />
+                </div>
+              ) : (
+                <Sel
+                  label="Series"
+                  value={String(c.data.series.length)}
+                  options={Array.from({ length: MAX_SERIES }, (_, i) => ({ value: String(i + 1), label: `${i + 1}` }))}
+                  onChange={(v) => apply((cur) => setSeriesCount(cur, Number(v)))}
+                />
+              )}
+              <div className="grid min-w-0 gap-1.5">
+                <Label className="text-xs">Generate values</Label>
+                <div className="grid min-w-0 grid-cols-3 gap-1">
+                  {(["trend", "random", "seasonal"] as GenMode[]).map((mode) => (
+                    <Button key={mode} size="sm" variant={stackedBar && mode === genMode ? "secondary" : "outline"}
+                      aria-pressed={stackedBar ? mode === genMode : undefined}
+                      onClick={() => {
+                        setGenMode(mode)
+                        apply((cur) => stackedBar ? generateStacks(cur, mode, groupCount, seriesPerGroup) : generateData(cur, mode))
+                      }}>
+                      {mode[0].toUpperCase() + mode.slice(1)}
+                    </Button>
+                  ))}
+                </div>
+              </div>
             </div>
-          ) : (
-            <Sel
-              label="Series"
-              value={String(c.data.series.length)}
-              options={Array.from({ length: MAX_SERIES }, (_, i) => ({ value: String(i + 1), label: `${i + 1}` }))}
-              onChange={(v) => apply((cur) => setSeriesCount(cur, Number(v)))}
-            />
-          )}
-          <div className="grid min-w-0 gap-1.5">
-            <Label className="text-xs">Generate values</Label>
-            <div className="grid min-w-0 grid-cols-3 gap-1">
-              {(["trend", "random", "seasonal"] as GenMode[]).map((mode) => (
-                <Button key={mode} size="sm" variant={stackedBar && mode === genMode ? "secondary" : "outline"}
-                  aria-pressed={stackedBar ? mode === genMode : undefined}
-                  onClick={() => {
-                    setGenMode(mode)
-                    apply((cur) => stackedBar ? generateStacks(cur, mode, groupCount, seriesPerGroup) : generateData(cur, mode))
-                  }}>
-                  {mode[0].toUpperCase() + mode.slice(1)}
-                </Button>
-              ))}
-            </div>
-          </div>
+          </details>
           <div className="max-h-64 overflow-auto rounded-md border">
             <table className="w-full min-w-max text-xs">
               {stackedBar && <colgroup span={1} />}

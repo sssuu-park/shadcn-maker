@@ -191,7 +191,10 @@ export const CHART_PRESETS: ChartPreset[] = [
     title: "Monthly sales by gender & age",
     subtitle: "Sales by gender and age group, January - June 2024",
     footer: "Each month shows one stack per group\nSeries with the same group stack together",
-    ...MONTH_UNIT,
+    unit: "custom",
+    start: "2024-01-01",
+    labels: ["Jan", "Feb", "Mar", "Apr", "May", "Jun"],
+    csvHeaders: { x: "month", group: "gender", series: "age", value: "sales" },
     series: [
       { name: "20s", group: "Male", values: [120, 132, 101, 134, 90, 150] },
       { name: "30s", group: "Male", values: [98, 110, 120, 105, 95, 130] },
@@ -202,7 +205,7 @@ export const CHART_PRESETS: ChartPreset[] = [
       { name: "40s", group: "Female", values: [76, 82, 74, 85, 79, 88] },
       { name: "50s+", group: "Female", values: [38, 42, 47, 44, 51, 55] },
     ],
-    settings: { xAxis: { format: "MMM" }, bar: { layout: "stacked", radius: 4, groupLabels: true }, legend: { show: true, position: "bottom" } },
+    settings: { bar: { layout: "stacked", radius: 4, groupLabels: true }, legend: { show: true, position: "bottom" } },
   },
   {
     ...bar,

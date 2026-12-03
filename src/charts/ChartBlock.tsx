@@ -127,7 +127,9 @@ function ChartCard({ kind, s, lv }: { kind: ChartKind; s: ChartSettings; lv: Lev
   }
   const stackOffset = percent ? ("expand" as const) : undefined
   const fmtTick = (v: number) => (percent ? `${Math.round(v * 100)}%` : formatNumber(v, s.yAxis))
-  const valueDomain: [number | "auto", number | "auto"] = percent ? [0, 1] : [s.yAxis.min ?? "auto", s.yAxis.max ?? "auto"]
+  // Recharts extends these bounds to fit the data, keeping zero as the baseline for grouped bars.
+  const autoBound = kind === "bar" && !stacked ? 0 : "auto"
+  const valueDomain: [number | "auto", number | "auto"] = percent ? [0, 1] : [s.yAxis.min ?? autoBound, s.yAxis.max ?? autoBound]
   const catTitle = lv.axisTitles && s.xAxis.title ? { value: s.xAxis.title, position: "bottom" as const, style: textStyle(T.axisTitle, true) } : undefined
   const valTitle = lv.axisTitles && s.yAxis.title
     ? horiz

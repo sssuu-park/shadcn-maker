@@ -1,11 +1,12 @@
 import { useRef } from "react"
-import { Download, Eye, Grid3x3, Magnet, Maximize, Minus, Plus, Redo2, RotateCcw, Undo2, Upload } from "lucide-react"
+import { Download, Eye, Grid3x3, Magnet, Maximize, Minus, PanelLeft, PanelLeftClose, PanelRight, PanelRightClose, Plus, Redo2, RotateCcw, Undo2, Upload } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Separator } from "@/components/ui/separator"
 import { Toggle } from "@/components/ui/toggle"
 import { CANVAS_W, parseLayout, useDashboard, ZOOM_MAX, ZOOM_MIN } from "@/store/dashboard"
+import { usePanels } from "@/store/panels"
 
 const ZOOM_PRESETS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2]
 
@@ -18,6 +19,8 @@ export function Toolbar() {
   const canUndo = useDashboard((s) => s.past.length > 0)
   const canRedo = useDashboard((s) => s.future.length > 0)
   const fileRef = useRef<HTMLInputElement>(null)
+  const leftOpen = usePanels((s) => s.left)
+  const rightOpen = usePanels((s) => s.right)
 
   const zoomValue = zoomMode === "fit" ? "fit" : String(zoom)
   const stepZoom = (dir: 1 | -1) => {
@@ -52,6 +55,9 @@ export function Toolbar() {
 
   return (
     <header className="flex shrink-0 flex-wrap items-center gap-2 border-b bg-background px-3 py-2">
+      <Button size="icon-sm" variant="ghost" aria-label={leftOpen ? "Collapse widgets panel" : "Expand widgets panel"} aria-expanded={leftOpen} title={`${leftOpen ? "Collapse" : "Expand"} widgets panel (Ctrl/⌘+B)`} onClick={() => usePanels.getState().toggleLeft()}>
+        {leftOpen ? <PanelLeftClose /> : <PanelLeft />}
+      </Button>
       <div className="mr-2 flex items-baseline gap-2">
         <span className="font-semibold">shadcn Dashboard Maker</span>
         <span className="hidden text-xs text-muted-foreground 2xl:inline">Delete · Ctrl/⌘+D duplicate · arrows nudge (Shift ×10) · Ctrl/⌘+Z undo</span>
@@ -102,6 +108,9 @@ export function Toolbar() {
         </Button>
       </div>
       <div className="ml-auto flex items-center gap-1">
+        <Button size="icon-sm" variant="ghost" aria-label={rightOpen ? "Collapse inspector panel" : "Expand inspector panel"} aria-expanded={rightOpen} title={`${rightOpen ? "Collapse" : "Expand"} inspector panel (Ctrl/⌘+.)`} onClick={() => usePanels.getState().toggleRight()}>
+          {rightOpen ? <PanelRightClose /> : <PanelRight />}
+        </Button>
         <Button size="sm" variant="outline" onClick={() => useDashboard.getState().startPresent()} title="Present (F or Ctrl/⌘+Enter)">
           <Maximize /> Present
         </Button>

@@ -1,6 +1,7 @@
 import { useEffect } from "react"
 
 import { useDashboard } from "@/store/dashboard"
+import { usePanels } from "@/store/panels"
 
 const isTypingTarget = (t: EventTarget | null) => {
   if (!(t instanceof HTMLElement)) return false
@@ -23,6 +24,19 @@ export function useShortcuts() {
           e.preventDefault()
           st.stopPresent()
         }
+        return
+      }
+      // Panels: Ctrl/⌘+B toggles the widget palette; Ctrl/⌘+Alt+B or Ctrl/⌘+. toggles the inspector.
+      // Matched on e.code so Alt does not change the key character on macOS.
+      if (mod && !e.shiftKey && e.code === "KeyB") {
+        e.preventDefault()
+        if (e.altKey) usePanels.getState().toggleRight()
+        else usePanels.getState().toggleLeft()
+        return
+      }
+      if (mod && !e.altKey && !e.shiftKey && e.key === ".") {
+        e.preventDefault()
+        usePanels.getState().toggleRight()
         return
       }
       if (key === "f" && !mod && !e.altKey) {

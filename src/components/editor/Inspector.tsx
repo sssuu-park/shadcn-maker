@@ -3,7 +3,6 @@ import { ArrowDown, ArrowUp, ChevronsDown, ChevronsUp, Copy, RotateCcw, Trash2 }
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { ScrollArea } from "@/components/ui/scroll-area"
 import { Separator } from "@/components/ui/separator"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { COLOR_TOKENS } from "@/lib/theme"
@@ -34,8 +33,8 @@ function WidgetInspector({ widget }: { widget: WidgetInstance }) {
   const canvasH = useDashboard((s) => s.canvasH)
 
   return (
-    <ScrollArea className="h-full">
-      <div className="space-y-5 p-4">
+    <div className="h-full min-w-0 overflow-y-auto overflow-x-hidden">
+      <div className="min-w-0 space-y-5 p-4">
         <div className="space-y-1">
           <div className="text-xs text-muted-foreground">Selected</div>
           <div className="text-base font-semibold">{def.label}</div>
@@ -66,7 +65,7 @@ function WidgetInspector({ widget }: { widget: WidgetInstance }) {
 
         <section className="space-y-3">
           <SectionTitle>Align to artboard</SectionTitle>
-          <div className="grid grid-cols-3 gap-1">
+          <div className="grid min-w-0 grid-cols-3 gap-1">
             {(["left", "center-x", "right", "top", "center-y", "bottom"] as const).map((where) => (
               <Button key={where} size="sm" variant="outline" onClick={() => align(where)} aria-label={`Align ${where}`}>
                 {ALIGN_LABEL[where]}
@@ -79,7 +78,7 @@ function WidgetInspector({ widget }: { widget: WidgetInstance }) {
 
         <section className="space-y-3">
           <SectionTitle>Position &amp; size</SectionTitle>
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid min-w-0 grid-cols-2 gap-2">
             <NumberField label="X" value={widget.x} min={0} max={CANVAS_W} onChange={(v) => geo({ x: v }, "x")} />
             <NumberField label="Y" value={widget.y} min={0} max={canvasH} onChange={(v) => geo({ y: v }, "y")} />
             <NumberField label="W" value={widget.w} min={120} max={CANVAS_W} onChange={(v) => geo({ w: v }, "w")} />
@@ -129,7 +128,7 @@ function WidgetInspector({ widget }: { widget: WidgetInstance }) {
           ))}
         </section>
       </div>
-    </ScrollArea>
+    </div>
   )
 }
 
@@ -188,8 +187,8 @@ function ThemePanel() {
   const applyPreset = useDashboard((s) => s.applyPreset)
   const reset = () => applyPreset(DEFAULT_PRESET)
   return (
-    <ScrollArea className="h-full">
-      <div className="space-y-5 p-4">
+    <div className="h-full min-w-0 overflow-y-auto overflow-x-hidden">
+      <div className="min-w-0 space-y-5 p-4">
         <CanvasSection />
         <Separator />
         <div className="space-y-1">
@@ -240,7 +239,7 @@ function ThemePanel() {
               onChange={(v) => setToken(token, v || null)}
             />
           ))}
-          <div className="grid gap-1.5">
+          <div className="grid min-w-0 gap-1.5">
             <Label htmlFor="radius" className="text-xs">Radius</Label>
             <Input
               id="radius"
@@ -252,7 +251,7 @@ function ThemePanel() {
           </div>
         </section>
       </div>
-    </ScrollArea>
+    </div>
   )
 }
 

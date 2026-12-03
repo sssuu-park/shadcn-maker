@@ -68,7 +68,7 @@ export function FieldControl({ spec, value, onChange }: { spec: FieldSpec; value
   }
   if (spec.kind === "select") {
     return (
-      <div className="grid gap-1.5">
+      <div className="grid min-w-0 gap-1.5">
         <Label htmlFor={id}>{spec.label}</Label>
         <Select value={String(value ?? "")} onValueChange={(v) => onChange(v)}>
           <SelectTrigger id={id} className="w-full">
@@ -99,14 +99,14 @@ export function FieldControl({ spec, value, onChange }: { spec: FieldSpec; value
   }
   if (spec.kind === "textarea") {
     return (
-      <div className="grid gap-1.5">
+      <div className="grid min-w-0 gap-1.5">
         <Label htmlFor={id}>{spec.label}</Label>
         <Textarea id={id} rows={4} value={String(value ?? "")} onChange={(e) => onChange(e.target.value)} />
       </div>
     )
   }
   return (
-    <div className="grid gap-1.5">
+    <div className="grid min-w-0 gap-1.5">
       <Label htmlFor={id}>{spec.label}</Label>
       <Input id={id} value={String(value ?? "")} placeholder={spec.placeholder} onChange={(e) => onChange(e.target.value)} />
     </div>
@@ -122,7 +122,7 @@ export function ColorField({ label, value, fallbackToken, onChange }: { label: s
   }, [value, fallbackToken, theme])
   const isDefault = !value
   return (
-    <div className="grid gap-1.5">
+    <div className="grid min-w-0 gap-1.5">
       <div className="flex items-center justify-between">
         <Label className="text-xs">{label}</Label>
         {!isDefault && (

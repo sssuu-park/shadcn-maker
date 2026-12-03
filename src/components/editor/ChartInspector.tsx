@@ -77,7 +77,7 @@ export function ChartInspector({ widget }: { widget: WidgetInstance }) {
             onChange={(v) => apply((cur) => setUnit(cur, v as DateUnit))}
           />
           {isDate && (
-            <div className="grid gap-1.5">
+            <div className="grid min-w-0 gap-1.5">
               <Label htmlFor={`start-${id}`} className="text-xs">Start date</Label>
               <Input id={`start-${id}`} type="date" value={c.data.start} onChange={(e) => e.target.value && apply((cur) => setStart(cur, e.target.value))} className="h-8" />
             </div>
@@ -88,9 +88,9 @@ export function ChartInspector({ widget }: { widget: WidgetInstance }) {
             options={Array.from({ length: MAX_SERIES }, (_, i) => ({ value: String(i + 1), label: `${i + 1}` }))}
             onChange={(v) => apply((cur) => setSeriesCount(cur, Number(v)))}
           />
-          <div className="grid gap-1.5">
+          <div className="grid min-w-0 gap-1.5">
             <Label className="text-xs">Generate values</Label>
-            <div className="grid grid-cols-3 gap-1">
+            <div className="grid min-w-0 grid-cols-3 gap-1">
               {(["trend", "random", "seasonal"] as GenMode[]).map((mode) => (
                 <Button key={mode} size="sm" variant="outline" onClick={() => apply((cur) => generateData(cur, mode))}>
                   {mode[0].toUpperCase() + mode.slice(1)}
@@ -99,7 +99,7 @@ export function ChartInspector({ widget }: { widget: WidgetInstance }) {
             </div>
           </div>
           <div className="max-h-64 overflow-auto rounded-md border">
-            <table className="w-full text-xs">
+            <table className="w-full min-w-max text-xs">
               <thead className="sticky top-0 bg-background">
                 <tr className="text-left text-muted-foreground">
                   <th className="px-2 py-1 font-medium">{single ? "Slice" : "Point"}</th>
@@ -167,7 +167,7 @@ export function ChartInspector({ widget }: { widget: WidgetInstance }) {
               <NullNumber label="Max (empty = auto)" value={c.yAxis.max} onChange={(v) => patch("yAxis.max", v)} />
               <NumRow label="Tick count (0 = auto)" value={c.yAxis.ticks} min={0} max={12} onChange={(v) => patch("yAxis.ticks", v)} />
               <Sel label="Number format" value={c.yAxis.format} options={NUM_FORMATS} onChange={(v) => patch("yAxis.format", v)} />
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid min-w-0 grid-cols-2 gap-2">
                 <Tx label="Prefix" value={c.yAxis.prefix} onChange={(v) => patch("yAxis.prefix", v)} />
                 <Tx label="Suffix" value={c.yAxis.suffix} onChange={(v) => patch("yAxis.suffix", v)} />
               </div>
@@ -252,7 +252,7 @@ export function ChartInspector({ widget }: { widget: WidgetInstance }) {
             return (
               <div key={k} className="space-y-2 rounded-md border p-2">
                 <div className="text-xs font-medium">{TYPO_LABELS[k]}</div>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid min-w-0 grid-cols-2 gap-2">
                   <NumRow label="Size px" value={t.size} min={8} max={48} onChange={(v) => patch(`typography.${k}.size`, v)} />
                   <Sel label="Weight" value={String(t.weight)} options={[300, 400, 500, 600, 700].map((w) => ({ value: String(w), label: String(w) }))} onChange={(v) => patch(`typography.${k}.weight`, Number(v))} />
                 </div>
@@ -288,7 +288,7 @@ function Sw({ label, checked, onChange }: { label: string; checked: boolean; onC
 function Tx({ label, value, multiline, onChange }: { label: string; value: string; multiline?: boolean; onChange: (v: string) => void }) {
   const id = useId()
   return (
-    <div className="grid gap-1.5">
+    <div className="grid min-w-0 gap-1.5">
       <Label htmlFor={id} className="text-xs">{label}</Label>
       {multiline ? (
         <Textarea id={id} rows={2} value={value} onChange={(e) => onChange(e.target.value)} />
@@ -302,7 +302,7 @@ function Tx({ label, value, multiline, onChange }: { label: string; value: strin
 function Sel({ label, value, options, onChange }: { label: string; value: string; options: readonly Opt[] | Opt[]; onChange: (v: string) => void }) {
   const id = useId()
   return (
-    <div className="grid gap-1.5">
+    <div className="grid min-w-0 gap-1.5">
       <Label htmlFor={id} className="text-xs">{label}</Label>
       <Select value={value} onValueChange={onChange}>
         <SelectTrigger id={id} className="h-8 w-full">
@@ -330,7 +330,7 @@ function NullNumber({ label, value, onChange }: { label: string; value: number |
   const [draft, setDraft] = useState(value === null ? "" : String(value))
   useEffect(() => setDraft(value === null ? "" : String(value)), [value])
   return (
-    <div className="grid gap-1.5">
+    <div className="grid min-w-0 gap-1.5">
       <Label htmlFor={id} className="text-xs">{label}</Label>
       <Input
         id={id}
@@ -359,7 +359,7 @@ function CountField({ label, value, onCommit }: { label: string; value: number; 
     else setDraft(String(value))
   }
   return (
-    <div className="grid gap-1.5">
+    <div className="grid min-w-0 gap-1.5">
       <Label htmlFor={id} className="text-xs">{label}</Label>
       <Input
         id={id}
@@ -390,11 +390,11 @@ function CellNumber({ value, onChange }: { value: number; onChange: (v: number) 
         if (e.target.value !== "" && Number.isFinite(n)) onChange(n)
       }}
       onBlur={() => setDraft(String(value))}
-      className="h-7 px-2 text-xs tabular-nums"
+      className="h-7 w-16 min-w-0 px-2 text-xs tabular-nums"
     />
   )
 }
 
 function CellText({ value, onChange }: { value: string; onChange: (v: string) => void }) {
-  return <Input aria-label="Point label" value={value} onChange={(e) => onChange(e.target.value)} className="h-7 px-2 text-xs" />
+  return <Input aria-label="Point label" value={value} onChange={(e) => onChange(e.target.value)} className="h-7 w-24 min-w-0 px-2 text-xs" />
 }

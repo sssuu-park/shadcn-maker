@@ -29,7 +29,7 @@ export function PresentView() {
   return (
     <div
       className={cn("fixed inset-0 overflow-x-hidden overflow-y-auto bg-background text-foreground", theme.mode === "dark" && "dark")}
-      style={themeVars(theme.overrides[theme.mode])}
+      style={themeVars(theme)}
     >
       <div className="flex min-h-full">
         <div className="relative m-auto shrink-0" style={{ width: CANVAS_W * scale, height: canvasH * scale }}>

@@ -1,6 +1,7 @@
 import { create } from "zustand"
 
 import { buildSettings, normalize, type ChartSettings } from "@/charts/settings"
+import { findChartPalette, MATCH_THEME } from "@/lib/chart-palettes"
 import { DEFAULT_PRESET, THEME_PRESETS } from "@/lib/theme-presets"
 import { createDefaultWidgets, makeWidget, uid } from "@/store/defaults"
 import { WIDGET_MAP } from "@/widgets/registry"
@@ -36,6 +37,7 @@ export type TokenMap = Record<string, string>
 
 export interface ThemeState {
   mode: ThemeMode
+  chartPalette: string
   /** Per-mode overrides for theme tokens (hex colors, or a rem value for radius). */
   overrides: Record<ThemeMode, TokenMap>
 }
@@ -89,6 +91,7 @@ export interface DashboardState extends Snapshot {
   reorder: (id: string, dir: "forward" | "backward" | "front" | "back") => void
   commitSince: (prev: Snapshot) => void
   setTheme: (mode: ThemeMode) => void
+  setChartPalette: (id: string) => void
   setToken: (token: string, value: string | null) => void
   setShowGrid: (v: boolean) => void
   setSnap: (v: boolean) => void
@@ -218,7 +221,8 @@ export function parseLayout(raw: unknown): Snapshot | null {
       }
     }
   }
-  return { widgets, theme: { mode: t.mode === "dark" ? "dark" : "light", overrides }, canvasH }
+  const chartPalette = findChartPalette(t.chartPalette)?.id ?? MATCH_THEME
+  return { widgets, theme: { mode: t.mode === "dark" ? "dark" : "light", chartPalette, overrides }, canvasH }
 }
 
 function loadSaved(): Saved | null {
@@ -251,7 +255,7 @@ const parsed = saved ? parseLayout(saved) : null
 
 export const useDashboard = create<DashboardState>()((set, get) => ({
   widgets: parsed?.widgets.length ? parsed.widgets : createDefaultWidgets(),
-  theme: parsed?.theme ?? { mode: "light", overrides: presetOverrides() },
+  theme: parsed?.theme ?? { mode: "light", chartPalette: MATCH_THEME, overrides: presetOverrides() },
   canvasH: parsed?.canvasH ?? DEFAULT_CANVAS_H,
   selectedId: null,
   showGrid: saved?.showGrid ?? true,
@@ -382,6 +386,12 @@ export const useDashboard = create<DashboardState>()((set, get) => ({
     set({ ...historyPatch(s), theme: { ...s.theme, mode } })
   },
 
+  setChartPalette: (id) => {
+    const s = get()
+    if (s.theme.chartPalette === id) return
+    set({ ...historyPatch(s), theme: { ...s.theme, chartPalette: id } })
+  },
+
   setToken: (token, value) => {
     const s = get()
     const mode = s.theme.mode
@@ -427,7 +437,7 @@ export const useDashboard = create<DashboardState>()((set, get) => ({
 
   applyPreset: (id) => {
     const s = get()
-    set({ ...historyPatch(s), theme: { mode: s.theme.mode, overrides: presetOverrides(id) } })
+    set({ ...historyPatch(s), theme: { ...s.theme, overrides: presetOverrides(id) } })
   },
 
   align: (where) => {

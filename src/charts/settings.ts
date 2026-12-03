@@ -81,8 +81,8 @@ export const MAX_POINTS = 60
 export const MAX_SERIES = 12
 export const MAX_STACK_GROUPS = 4
 export const MAX_SERIES_PER_GROUP = 6
-/** Size of the chart-N token cycle (chart-1..chart-5). */
-export const PALETTE_SIZE = 5
+/** Size of the chart-N token cycle. */
+export const PALETTE_SIZE = MAX_SERIES
 
 export const DATE_UNITS: { value: DateUnit; label: string }[] = [
   { value: "day", label: "Day" },

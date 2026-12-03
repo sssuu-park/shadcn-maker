@@ -79,6 +79,8 @@ export interface ChartPreset {
 export const MIN_POINTS = 3
 export const MAX_POINTS = 60
 export const MAX_SERIES = 12
+export const MAX_STACK_GROUPS = 4
+export const MAX_SERIES_PER_GROUP = 6
 /** Size of the chart-N token cycle (chart-1..chart-5). */
 export const PALETTE_SIZE = 5
 
@@ -315,9 +317,9 @@ export function setSeriesCount(s: ChartSettings, count: number): ChartSettings {
   return { ...s, data: { ...s.data, series } }
 }
 
-export function generateData(s: ChartSettings, mode: GenMode): ChartSettings {
+export function generateData(s: ChartSettings, mode: GenMode, series = s.data.series): ChartSettings {
   const n = s.data.labels.length
-  return { ...s, data: { ...s.data, series: s.data.series.map((sr, j) => ({ ...sr, values: genValues(n, mode, j) })) } }
+  return { ...s, data: { ...s.data, series: series.map((sr, j) => ({ ...sr, values: genValues(n, mode, j) })) } }
 }
 
 export function setValue(s: ChartSettings, j: number, i: number, v: number): ChartSettings {
@@ -373,15 +375,51 @@ export function groupOrder(series: SeriesCfg[]): string[] {
   return [...new Set(series.map((sr) => sr.group))]
 }
 
-/** Named stack groups only, in display order. */
-export function stackGroups(series: SeriesCfg[]): string[] {
-  return groupOrder(series).filter((g) => g !== "")
+export function stackColumns(series: SeriesCfg[]) {
+  return groupOrder(series).map((name) => ({
+    name,
+    indices: series.flatMap((sr, i) => sr.group === name ? [i] : []),
+  }))
 }
 
-/** Renames a group. An empty name, or a name equal to an existing group, merges into that group (empty = ungrouped). */
+export function maxSeriesPerGroup(groups: number): number {
+  return Math.min(MAX_SERIES_PER_GROUP, Math.floor(MAX_SERIES / groups))
+}
+
+export function generateStacks(s: ChartSettings, mode: GenMode, groupCount: number, seriesPerGroup: number): ChartSettings {
+  const groups = clamp(Math.round(groupCount), 1, MAX_STACK_GROUPS)
+  const slots = clamp(Math.round(seriesPerGroup), 1, maxSeriesPerGroup(groups))
+  const previous = stackColumns(s.data.series).slice(0, groups)
+  const names = new Set(previous.map(({ name }) => name))
+  const series: SeriesCfg[] = []
+  for (let g = 0; g < groups; g++) {
+    let group = previous[g]?.name
+    if (!group) {
+      let letter = g
+      do {
+        group = `Group ${String.fromCharCode(65 + letter++)}`
+      } while (names.has(group))
+      names.add(group)
+    }
+    for (let i = 0; i < slots; i++) {
+      const existing = s.data.series[previous[g]?.indices[i]]
+      const color = series[i]?.color ?? existing?.color ?? ""
+      series.push({
+        group,
+        name: existing?.name ?? `Series ${i + 1}`,
+        color,
+        visible: existing?.visible ?? true,
+        values: [],
+      })
+    }
+  }
+  return generateData(s, mode, series)
+}
+
+/** Changes a label without merging two stacks. */
 export function renameGroup(s: ChartSettings, from: string, to: string): ChartSettings {
   const name = to.trim()
-  if (name === from) return s
+  if (!name || s.data.series.some((sr) => sr.group === name)) return s
   return { ...s, data: { ...s.data, series: s.data.series.map((sr) => (sr.group === from ? { ...sr, group: name } : sr)) } }
 }
 

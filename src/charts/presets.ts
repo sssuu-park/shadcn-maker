@@ -190,7 +190,7 @@ export const CHART_PRESETS: ChartPreset[] = [
     description: "Stacked bars side by side by group (gender × age)",
     title: "Monthly sales by gender & age",
     subtitle: "Sales by gender and age group, January - June 2024",
-    footer: "Each column is one month: male stack on the left, female on the right\nSeries with the same group stack together",
+    footer: "Each month shows one stack per group\nSeries with the same group stack together",
     ...MONTH_UNIT,
     series: [
       { name: "20s", group: "Male", values: [120, 132, 101, 134, 90, 150] },

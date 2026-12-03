@@ -6,7 +6,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 
 import { Input } from "@/components/ui/input"
 import { ScrollArea } from "@/components/ui/scroll-area"
-import { CANVAS_H, CANVAS_W, useDashboard } from "@/store/dashboard"
+import { CANVAS_W, useDashboard } from "@/store/dashboard"
 import { widgetsByCategory, WIDGET_MAP } from "@/widgets/registry"
 
 interface Ghost {
@@ -45,7 +45,7 @@ export function Palette() {
       if (!art) return
       const r = art.getBoundingClientRect()
       if (!moved) {
-        st.addWidget(type, (CANVAS_W - def.size.w) / 2, (CANVAS_H - def.size.h) / 2)
+        st.addWidget(type, (CANVAS_W - def.size.w) / 2, (st.canvasH - def.size.h) / 2)
         return
       }
       const inside = ev.clientX >= r.left && ev.clientX <= r.right && ev.clientY >= r.top && ev.clientY <= r.bottom
@@ -62,7 +62,8 @@ export function Palette() {
     if (e.key !== "Enter" && e.key !== " ") return
     e.preventDefault()
     const def = WIDGET_MAP[type]
-    useDashboard.getState().addWidget(type, (CANVAS_W - def.size.w) / 2, (CANVAS_H - def.size.h) / 2)
+    const st = useDashboard.getState()
+    st.addWidget(type, (CANVAS_W - def.size.w) / 2, (st.canvasH - def.size.h) / 2)
   }
 
   return (

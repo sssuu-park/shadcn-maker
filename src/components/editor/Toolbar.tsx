@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Separator } from "@/components/ui/separator"
 import { Toggle } from "@/components/ui/toggle"
-import { parseLayout, useDashboard, ZOOM_MAX, ZOOM_MIN } from "@/store/dashboard"
+import { CANVAS_W, parseLayout, useDashboard, ZOOM_MAX, ZOOM_MIN } from "@/store/dashboard"
 
 const ZOOM_PRESETS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2]
 
@@ -29,7 +29,7 @@ export function Toolbar() {
   const exportJson = () => {
     const st = useDashboard.getState()
     const blob = new Blob(
-      [JSON.stringify({ version: 1, canvas: { width: 1920, height: 1080 }, widgets: st.widgets, theme: st.theme }, null, 2)],
+      [JSON.stringify({ version: 1, canvas: { width: CANVAS_W, height: st.canvasH }, widgets: st.widgets, theme: st.theme }, null, 2)],
       { type: "application/json" },
     )
     const url = URL.createObjectURL(blob)

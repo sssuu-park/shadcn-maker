@@ -6,8 +6,13 @@ import { WIDGET_MAP } from "@/widgets/registry"
 import type { Props, PropValue } from "@/widgets/types"
 
 export const CANVAS_W = 1920
-export const CANVAS_H = 1080
+/** Height of one screen "fold" (27" FHD). The default artboard is a single fold. */
+export const FOLD_H = 1080
+export const DEFAULT_CANVAS_H = FOLD_H
+export const MAX_CANVAS_H = 10800
 export const GRID = 8
+/** Fit-to-content leaves this much space below the lowest widget. */
+const FIT_PADDING = 48
 export const MIN_W = 120
 export const MIN_H = 64
 export const ZOOM_MIN = 0.25
@@ -35,6 +40,8 @@ export interface ThemeState {
 export interface Snapshot {
   widgets: WidgetInstance[]
   theme: ThemeState
+  /** Artboard height in logical px (width is always CANVAS_W). Multiple of GRID, >= FOLD_H. */
+  canvasH: number
 }
 
 interface Coalesce {
@@ -65,6 +72,11 @@ export interface DashboardState extends Snapshot {
   select: (id: string | null) => void
   addWidget: (type: string, x: number, y: number) => string | null
   setGeometry: (id: string, g: Partial<Pick<WidgetInstance, "x" | "y" | "w" | "h">>, opts?: RecordOpts) => void
+  setCanvasH: (h: number, opts?: RecordOpts) => void
+  /** Adds one fold (FOLD_H px) to the artboard height. */
+  growCanvas: () => void
+  /** Shrinks the artboard to the lowest widget plus padding, but never below one fold. */
+  fitCanvasToContent: () => void
   nudgeSelected: (dx: number, dy: number) => void
   setProp: (id: string, key: string, value: PropValue, opts?: RecordOpts) => void
   removeSelected: () => void
@@ -92,7 +104,7 @@ export interface DashboardState extends Snapshot {
 const STORAGE_KEY = "shadcn-dashboard-maker:v1"
 
 export const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
-const snapshotOf = (s: Snapshot): Snapshot => ({ widgets: s.widgets, theme: s.theme })
+const snapshotOf = (s: Snapshot): Snapshot => ({ widgets: s.widgets, theme: s.theme, canvasH: s.canvasH })
 const pushPast = (past: Snapshot[], snap: Snapshot) => [...past.slice(-99), snap]
 
 function historyPatch(s: DashboardState, opts?: RecordOpts): Partial<DashboardState> {
@@ -109,11 +121,14 @@ function historyPatch(s: DashboardState, opts?: RecordOpts): Partial<DashboardSt
   }
 }
 
-function geometryFor(w: WidgetInstance, g: Partial<Pick<WidgetInstance, "x" | "y" | "w" | "h">>) {
+/** Snaps a requested artboard height to the 8px grid and clamps it to [FOLD_H, MAX_CANVAS_H]. */
+export const clampCanvasH = (v: number) => clamp(Math.round(v / GRID) * GRID, FOLD_H, MAX_CANVAS_H)
+
+function geometryFor(w: WidgetInstance, g: Partial<Pick<WidgetInstance, "x" | "y" | "w" | "h">>, canvasH: number) {
   const width = clamp(Math.round(g.w ?? w.w), MIN_W, CANVAS_W)
-  const height = clamp(Math.round(g.h ?? w.h), MIN_H, CANVAS_H)
+  const height = clamp(Math.round(g.h ?? w.h), MIN_H, canvasH)
   const x = clamp(Math.round(g.x ?? w.x), 0, CANVAS_W - width)
-  const y = clamp(Math.round(g.y ?? w.y), 0, CANVAS_H - height)
+  const y = clamp(Math.round(g.y ?? w.y), 0, canvasH - height)
   return { x, y, w: width, h: height }
 }
 
@@ -123,6 +138,7 @@ interface Saved {
   version: 1
   widgets: WidgetInstance[]
   theme: ThemeState
+  canvasH?: number
   showGrid: boolean
   snap: boolean
 }
@@ -136,10 +152,14 @@ export function presetOverrides(id: string = DEFAULT_PRESET): Record<ThemeMode, 
 }
 
 /** Validates untrusted layout JSON (localStorage or an imported file). Returns null when unusable. */
-export function parseLayout(raw: unknown): { widgets: WidgetInstance[]; theme: ThemeState } | null {
+export function parseLayout(raw: unknown): Snapshot | null {
   if (!raw || typeof raw !== "object") return null
   const r = raw as Record<string, unknown>
   if (!Array.isArray(r.widgets)) return null
+  // Layouts saved before the height setting existed have no height: they get the single-fold default.
+  const canvas = (r.canvas ?? {}) as Record<string, unknown>
+  const rawH = typeof canvas.height === "number" ? canvas.height : typeof r.canvasH === "number" ? r.canvasH : DEFAULT_CANVAS_H
+  const canvasH = Number.isFinite(rawH) ? clampCanvasH(rawH) : DEFAULT_CANVAS_H
   const widgets: WidgetInstance[] = []
   for (const item of r.widgets) {
     if (!item || typeof item !== "object") continue
@@ -156,6 +176,7 @@ export function parseLayout(raw: unknown): { widgets: WidgetInstance[]; theme: T
     const geo = geometryFor(
       { id: w.id, type: def.type, x: 0, y: 0, w: def.size.w, h: def.size.h, props },
       { x: num(w.x, 0), y: num(w.y, 0), w: num(w.w, def.size.w), h: num(w.h, def.size.h) },
+      canvasH,
     )
     widgets.push({ id: w.id, type: def.type, ...geo, props })
   }
@@ -169,7 +190,7 @@ export function parseLayout(raw: unknown): { widgets: WidgetInstance[]; theme: T
       }
     }
   }
-  return { widgets, theme: { mode: t.mode === "dark" ? "dark" : "light", overrides } }
+  return { widgets, theme: { mode: t.mode === "dark" ? "dark" : "light", overrides }, canvasH }
 }
 
 function loadSaved(): Saved | null {
@@ -187,6 +208,7 @@ function saveState(s: DashboardState) {
       version: 1,
       widgets: s.widgets,
       theme: s.theme,
+      canvasH: s.canvasH,
       showGrid: s.showGrid,
       snap: s.snap,
     }
@@ -202,6 +224,7 @@ const parsed = saved ? parseLayout(saved) : null
 export const useDashboard = create<DashboardState>()((set, get) => ({
   widgets: parsed?.widgets.length ? parsed.widgets : createDefaultWidgets(),
   theme: parsed?.theme ?? { mode: "light", overrides: presetOverrides() },
+  canvasH: parsed?.canvasH ?? DEFAULT_CANVAS_H,
   selectedId: null,
   showGrid: saved?.showGrid ?? true,
   snap: saved?.snap ?? true,
@@ -222,7 +245,7 @@ export const useDashboard = create<DashboardState>()((set, get) => ({
     const id = uid()
     const snap = (v: number) => (s.snap ? Math.round(v / GRID) * GRID : Math.round(v))
     const w = makeWidget(type, { x: 0, y: 0 }, {}, id)
-    const geo = geometryFor(w, { x: snap(x), y: snap(y) })
+    const geo = geometryFor(w, { x: snap(x), y: snap(y) }, s.canvasH)
     set({
       ...historyPatch(s),
       widgets: [...s.widgets, { ...w, ...geo }],
@@ -235,7 +258,7 @@ export const useDashboard = create<DashboardState>()((set, get) => ({
     const s = get()
     const target = s.widgets.find((w) => w.id === id)
     if (!target) return
-    const next = geometryFor(target, g)
+    const next = geometryFor(target, g, s.canvasH)
     if (
       next.x === target.x &&
       next.y === target.y &&
@@ -285,7 +308,7 @@ export const useDashboard = create<DashboardState>()((set, get) => ({
     const copy: WidgetInstance = {
       ...src,
       id: nid,
-      ...geometryFor(src, { x: src.x + 24, y: src.y + 24 }),
+      ...geometryFor(src, { x: src.x + 24, y: src.y + 24 }, s.canvasH),
       props: { ...src.props },
     }
     set({ ...historyPatch(s), widgets: [...s.widgets, copy], selectedId: nid })
@@ -309,7 +332,7 @@ export const useDashboard = create<DashboardState>()((set, get) => ({
 
   commitSince: (prev) => {
     const s = get()
-    if (s.widgets === prev.widgets && s.theme === prev.theme) return
+    if (s.widgets === prev.widgets && s.theme === prev.theme && s.canvasH === prev.canvasH) return
     set({ past: pushPast(s.past, prev), future: [], coalesce: null })
   },
 
@@ -326,6 +349,24 @@ export const useDashboard = create<DashboardState>()((set, get) => ({
     if (value) overrides[mode][token] = value
     else delete overrides[mode][token]
     set({ ...historyPatch(s, { key: `token:${mode}:${token}` }), theme: { ...s.theme, overrides } })
+  },
+
+  setCanvasH: (h, opts) => {
+    const s = get()
+    const canvasH = clampCanvasH(h)
+    if (canvasH === s.canvasH) return
+    set({ ...historyPatch(s, opts), canvasH })
+  },
+
+  growCanvas: () => {
+    const s = get()
+    get().setCanvasH(s.canvasH + FOLD_H)
+  },
+
+  fitCanvasToContent: () => {
+    const s = get()
+    const bottom = s.widgets.reduce((m, w) => Math.max(m, w.y + w.h), 0)
+    get().setCanvasH(Math.max(FOLD_H, bottom + FIT_PADDING))
   },
 
   setShowGrid: (v) => set({ showGrid: v }),
@@ -358,8 +399,8 @@ export const useDashboard = create<DashboardState>()((set, get) => ({
       "center-x": { x: Math.round((CANVAS_W - w.w) / 2) },
       right: { x: CANVAS_W - w.w },
       top: { y: 0 },
-      "center-y": { y: Math.round((CANVAS_H - w.h) / 2) },
-      bottom: { y: CANVAS_H - w.h },
+      "center-y": { y: Math.round((s.canvasH - w.h) / 2) },
+      bottom: { y: s.canvasH - w.h },
     }[where]
     get().setGeometry(w.id, pos)
   },
@@ -371,6 +412,7 @@ export const useDashboard = create<DashboardState>()((set, get) => ({
     set({
       widgets: prev.widgets,
       theme: prev.theme,
+      canvasH: prev.canvasH,
       selectedId: prev.widgets.some((w) => w.id === s.selectedId) ? s.selectedId : null,
       past: s.past.slice(0, -1),
       future: [snapshotOf(s), ...s.future],
@@ -385,6 +427,7 @@ export const useDashboard = create<DashboardState>()((set, get) => ({
     set({
       widgets: next.widgets,
       theme: next.theme,
+      canvasH: next.canvasH,
       selectedId: next.widgets.some((w) => w.id === s.selectedId) ? s.selectedId : null,
       past: pushPast(s.past, snapshotOf(s)),
       future: s.future.slice(1),
@@ -397,6 +440,7 @@ export const useDashboard = create<DashboardState>()((set, get) => ({
     set({
       widgets: data.widgets,
       theme: data.theme,
+      canvasH: data.canvasH,
       selectedId: null,
       past: pushPast(s.past, snapshotOf(s)),
       future: [],
@@ -409,6 +453,7 @@ export const useDashboard = create<DashboardState>()((set, get) => ({
     set({
       widgets: createDefaultWidgets(),
       theme: s.theme,
+      canvasH: DEFAULT_CANVAS_H,
       selectedId: null,
       past: pushPast(s.past, snapshotOf(s)),
       future: [],
@@ -427,7 +472,14 @@ if (typeof document !== "undefined") {
 // Autosave (debounced). Failures are swallowed inside saveState.
 let timer: number | undefined
 useDashboard.subscribe((s, prev) => {
-  if (s.widgets === prev.widgets && s.theme === prev.theme && s.showGrid === prev.showGrid && s.snap === prev.snap) return
+  if (
+    s.widgets === prev.widgets &&
+    s.theme === prev.theme &&
+    s.canvasH === prev.canvasH &&
+    s.showGrid === prev.showGrid &&
+    s.snap === prev.snap
+  )
+    return
   window.clearTimeout(timer)
   timer = window.setTimeout(() => saveState(useDashboard.getState()), 300)
 })

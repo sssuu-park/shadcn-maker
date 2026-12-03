@@ -1,12 +1,12 @@
-import { MAX_POINTS, MAX_SERIES, type ChartKind, type ChartSettings, type SeriesCfg } from "./settings"
+import { isStackedBar, MAX_POINTS, MAX_SERIES, type ChartKind, type ChartSettings, type SeriesCfg } from "./settings"
 
 export interface CsvMapping {
   format: "wide" | "long"
   x: string
   columns: string[]
-  series: string
+  series: string // Segment column for stacked bars
   value: string
-  group: string
+  group: string // Split-by column for stacked bars
   split: string
 }
 
@@ -115,13 +115,15 @@ export function numericColumns({ headers, rows }: CsvTable) {
   return headers.filter((_, i) => rows.some(({ cells }) => numeric(cells[i])) && rows.every(({ cells }) => !cells[i].trim() || numeric(cells[i])))
 }
 
-export function guessMapping(table: CsvTable, kind: ChartKind): CsvMapping {
+export function guessMapping(table: CsvTable, kind: ChartKind, stackedBar: boolean): CsvMapping {
   const { headers } = table
   const named = (pattern: RegExp) => headers.find((header) => pattern.test(header)) ?? ""
   const numbers = numericColumns(table)
   const polar = kind === "pie" || kind === "radial"
-  const series = polar ? "" : named(/^(series|segment|age|age[ _-]?band|metric)$/i)
-  const group = kind === "bar" ? named(/^(group|stack[ _-]?group|gender)$/i) : ""
+  const stackGroup = stackedBar ? named(/^stack[ _-]?group$/i) : ""
+  const series = polar ? "" : stackGroup || named(/^(series|segment|age|age[ _-]?band|metric)$/i)
+  const group = stackedBar ? named(/^(split([ _-]?by)?|gender|group)$/i)
+    : kind === "bar" ? named(/^(group|stack[ _-]?group|gender)$/i) : ""
   const valueHeader = named(/^(value|amount|count|sales|total)$/i)
   const x = named(/^(x|date|day|week|month|year|category|label|time|period)$/i)
     || headers.find((header) => !numbers.includes(header) && header !== series && header !== group && header !== valueHeader)
@@ -129,7 +131,8 @@ export function guessMapping(table: CsvTable, kind: ChartKind): CsvMapping {
     || headers[0]
   const columns = numbers.filter((header) => header !== x)
   const value = valueHeader || columns.at(-1) || headers.find((header) => header !== x) || ""
-  const long = Boolean(series && series !== x && value !== series && value !== x)
+  const long = Boolean(series && series !== x && value !== series && value !== x &&
+    (!stackedBar || !numbers.includes(series) || (group && valueHeader)))
   return { format: long ? "long" : "wide", x, columns, series, value, group: long ? group : "", split: "" }
 }
 
@@ -141,7 +144,7 @@ type CsvData = {
   grouped: boolean
 }
 
-export function mapCsv({ headers, headerLine, rows }: CsvTable, mapping: CsvMapping, kind: ChartKind, rings = false): Result<CsvData> {
+export function mapCsv({ headers, headerLine, rows }: CsvTable, mapping: CsvMapping, kind: ChartKind, rings: boolean, stackedBar: boolean): Result<CsvData> {
   const polar = kind === "pie" || kind === "radial"
   const long = !polar && mapping.format === "long"
   const x = headers.indexOf(mapping.x)
@@ -154,11 +157,13 @@ export function mapCsv({ headers, headerLine, rows }: CsvTable, mapping: CsvMapp
   if (!rows.length) return { error: "Add at least one data row." }
   if (x < 0) return { error: "Choose an X or label column." }
   if (polar && (value < 0 || value === x)) return { error: "Choose a value column distinct from the label column." }
-  if (long && (segment < 0 || value < 0 || new Set([x, segment, value, ...(group < 0 ? [] : [group])]).size !== (group < 0 ? 3 : 4))) {
+  if (long && (segment < 0 || value < 0 || (stackedBar && mapping.group && group < 0) ||
+    new Set([x, segment, value, ...(group < 0 ? [] : [group])]).size !== (group < 0 ? 3 : 4))) {
     return { error: "Choose a different column for each field." }
   }
-  if (!long && !values.length) return { error: "Choose at least one numeric series column." }
+  if (!long && !values.length) return { error: stackedBar ? "Choose at least one numeric column." : "Choose at least one numeric series column." }
 
+  const nameLabel = stackedBar ? "stack group" : "series"
   const labels: string[] = []
   const positions = new Map<string, number>()
   const series = new Map<string, CsvData["series"][number]>()
@@ -183,7 +188,7 @@ export function mapCsv({ headers, headerLine, rows }: CsvTable, mapping: CsvMapp
   })
   if (!long) {
     for (const [j, entry] of wideSeries.entries()) {
-      if (!entry.name) return errorAt(headerLine, values[j] + 1, "Expected a series name after the header separator.")
+      if (!entry.name) return errorAt(headerLine, values[j] + 1, `Expected a ${nameLabel} name after the header separator.`)
     }
   }
   for (const { cells, line } of rows) {
@@ -195,7 +200,7 @@ export function mapCsv({ headers, headerLine, rows }: CsvTable, mapping: CsvMapp
     }
     if (long) {
       const name = cells[segment]
-      if (!name.trim()) return errorAt(line, segment + 1, "Expected a series name.")
+      if (!name.trim()) return errorAt(line, segment + 1, `Expected a ${nameLabel} name.`)
       if (!numeric(cells[value])) return errorAt(line, value + 1, "Expected a finite number.")
       if (!append(name, cells[group] ?? "", index, Number(cells[value]))) return errorAt(line, value + 1, "The sum is too large.")
     } else {
@@ -226,21 +231,22 @@ const quote = (value: string | number) => {
 }
 const stringify = (rows: (string | number)[][]) => rows.map((row) => row.map(quote).join(",")).join("\n")
 
-export function serializeCsv(data: ChartSettings["data"], kind: ChartKind, longHeaders?: { x: string; group: string; series: string; value: string }): ChartCsv {
+export function serializeCsv(data: ChartSettings["data"], kind: ChartKind, longHeaders?: { x: string; group: string; series: string; value: string }, stackedBar = false): ChartCsv {
   const { labels, series } = data
   const polar = kind === "pie" || kind === "radial"
   const x = uniqueName(polar ? "label" : "category", new Set(series.map((sr) => sr.name.trim())))
   const grouped = kind === "bar" && series.some((sr) => sr.group)
   const names = new Set([x])
+  const fallbackName = (i: number) => `${stackedBar ? "Group" : "Series"} ${i + 1}`
   if ((grouped || longHeaders) && new Set(labels).size === labels.length) {
     const headers = longHeaders && (!grouped || longHeaders.group)
       ? longHeaders
-      : { x, group: "group", series: "series", value: "value" }
+      : { x, group: stackedBar ? "split" : "group", series: stackedBar ? "stack group" : "series", value: "value" }
     const seen = new Map<string, Set<string>>()
     const segments = series.map((sr, i) => {
       const taken = seen.get(sr.group) ?? new Set<string>()
       seen.set(sr.group, taken)
-      return uniqueName(sr.name || `Series ${i + 1}`, taken)
+      return uniqueName(sr.name || fallbackName(i), taken)
     })
     return {
       text: stringify([
@@ -256,7 +262,7 @@ export function serializeCsv(data: ChartSettings["data"], kind: ChartKind, longH
     split = `|${i}|`
   }
   const columns = series.map((sr, i) => {
-    const name = sr.name.trim() || `Series ${i + 1}`
+    const name = sr.name.trim() || fallbackName(i)
     return uniqueName(split ? `${sr.group}${split}${name}` : name, names)
   })
   return {
@@ -274,14 +280,21 @@ function uniqueName(name: string, taken: Set<string>) {
 
 export function applyCsv(settings: ChartSettings, kind: ChartKind, csv: ChartCsv, data: CsvData): ChartSettings {
   const previous = settings.data.series
+  const bar = kind === "bar" && data.grouped && settings.bar.layout === "grouped" ? { ...settings.bar, layout: "stacked" as const } : settings.bar
+  const stackedBar = isStackedBar(kind, { ...settings, bar })
   const series = data.series.map((entry) => {
     const exact = previous.find((sr) => sr.name === entry.name && sr.group === entry.group)
     const sameSegment = previous.find((sr) => sr.name === entry.name)
-    return { ...entry, color: exact?.color ?? sameSegment?.color ?? "", visible: exact?.visible ?? true }
+    const style = stackedBar ? sameSegment : exact
+    const splitLabel = previous.find((sr) => sr.group === entry.group)?.splitLabel
+    return {
+      ...entry, color: style?.color ?? sameSegment?.color ?? "", visible: style?.visible ?? true,
+      ...(sameSegment?.stackGroupLabel ? { stackGroupLabel: sameSegment.stackGroupLabel } : {}),
+      ...(splitLabel ? { splitLabel } : {}),
+    }
   })
   const sameLabels = settings.data.labels.length === data.labels.length && settings.data.labels.every((label, i) => label === data.labels[i])
   const unit = sameLabels ? settings.data.unit : "custom"
-  const bar = kind === "bar" && data.grouped && settings.bar.layout === "grouped" ? { ...settings.bar, layout: "stacked" as const } : settings.bar
   const xAxis = unit === "custom" ? { ...settings.xAxis, format: "raw" } : settings.xAxis
   return { ...settings, csv, bar, xAxis, data: { ...settings.data, unit, labels: data.labels, series } }
 }

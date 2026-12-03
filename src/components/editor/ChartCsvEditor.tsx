@@ -1,7 +1,7 @@
 import { useId, useMemo, useRef, useState } from "react"
 
 import { applyCsv, guessMapping, mapCsv, numericColumns, parseCsv, serializeCsv, type CsvMapping } from "@/charts/csv"
-import { MAX_POINTS, MAX_SERIES, type ChartKind, type ChartSettings } from "@/charts/settings"
+import { isStackedBar, MAX_POINTS, MAX_SERIES, type ChartKind, type ChartSettings } from "@/charts/settings"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
@@ -20,7 +20,8 @@ export function ChartCsvEditor({ chart, kind, onApply }: {
 }) {
   const id = useId()
   const fileInput = useRef<HTMLInputElement>(null)
-  const source = useMemo(() => chart.csv ?? serializeCsv(chart.data, kind), [chart.csv, chart.data, kind])
+  const stackedBar = isStackedBar(kind, chart)
+  const source = useMemo(() => chart.csv ?? serializeCsv(chart.data, kind, undefined, stackedBar), [chart.csv, chart.data, kind, stackedBar])
   const initialDraft = () => ({
     source,
     text: source.text,
@@ -34,20 +35,24 @@ export function ChartCsvEditor({ chart, kind, onApply }: {
   const parsed = useMemo(() => parseCsv(draft.text), [draft.text])
   const table = parsed.data
   const headers = JSON.stringify(table?.headers)
-  const mapping = table && headers !== draft.headers ? guessMapping(table, kind) : draft.mapping
+  const mapping = table && headers !== draft.headers ? guessMapping(table, kind, stackedBar) : draft.mapping
   const polar = kind === "pie" || kind === "radial"
   const rings = kind === "pie" && chart.pie.rings
-  const mapped = table ? mapCsv(table, mapping, kind, rings) : undefined
+  const mapped = table ? mapCsv(table, mapping, kind, rings, stackedBar) : undefined
   const data = mapped?.data
   const error = draft.fileError || parsed.error || mapped?.error
   const options = table?.headers.map((header) => ({ value: header, label: header })) ?? []
+  const numeric = table && stackedBar ? numericColumns(table) : undefined
   const long = !polar && mapping.format === "long"
   const update = (patch: Partial<CsvMapping>) => setDraft({ ...draft, headers, mapping: { ...mapping, ...patch } })
   const groupCount = new Set(data?.series.map((sr) => sr.group)).size
   const segments = new Set(data?.series.map((sr) => sr.name)).size
-  const seriesSummary = groupCount > 1 && groupCount * segments === data?.series.length
-    ? `${groupCount} groups × ${segments} series`
-    : `${groupCount > 1 ? `${groupCount} groups · ` : ""}${data?.series.length} series`
+  const seriesSummary = stackedBar
+    ? `${segments} stack ${segments === 1 ? "group" : "groups"}${data?.grouped ? ` · ${groupCount} ${groupCount === 1 ? "split" : "splits"}` : ""}`
+    : groupCount > 1 && groupCount * segments === data?.series.length
+      ? `${groupCount} groups × ${segments} series`
+      : `${groupCount > 1 ? `${groupCount} groups · ` : ""}${data?.series.length} series`
+  const limitLabel = stackedBar ? "stack segments across splits" : "series"
 
   const download = () => {
     const url = URL.createObjectURL(new Blob([draft.text], { type: "text/csv;charset=utf-8" }))
@@ -99,7 +104,7 @@ export function ChartCsvEditor({ chart, kind, onApply }: {
         <>
           <div className="grid min-w-0 grid-cols-2 gap-2">
             {!polar && <MappingSelect label="Format" value={mapping.format} options={formats} onChange={(format) => {
-              const guess = guessMapping(table, kind)
+              const guess = guessMapping(table, kind, stackedBar)
               update({ format: format === "long" ? "long" : "wide", series: mapping.series || guess.series, value: mapping.value || guess.value })
             }} />}
             <MappingSelect label={polar ? "Label column" : "X/category column"} value={mapping.x} options={options} onChange={(x) => {
@@ -107,9 +112,9 @@ export function ChartCsvEditor({ chart, kind, onApply }: {
               if (numericColumns(table).includes(mapping.x)) columns.push(mapping.x)
               update({ x, columns })
             }} />
-            {long && <MappingSelect label="Series column" value={mapping.series} options={options} onChange={(series) => update({ series })} />}
+            {long && <MappingSelect label={stackedBar ? "Stack group column" : "Series column"} value={mapping.series} options={options} onChange={(series) => update({ series })} />}
             {(long || polar) && <MappingSelect label="Value column" value={mapping.value} options={options} onChange={(value) => update({ value })} />}
-            {long && kind === "bar" && <MappingSelect label="Stack group column" value={mapping.group} options={[none, ...options]} onChange={(group) => update({ group })} />}
+            {long && kind === "bar" && <MappingSelect label={stackedBar ? "Split by column" : "Stack group column"} value={mapping.group} options={[none, ...options]} onChange={(group) => update({ group })} />}
             {!long && kind === "bar" && (
               <div className="col-span-2 grid min-w-0 gap-1.5">
                 <Label htmlFor={`${id}-split`} className="text-xs">Split headers by</Label>
@@ -119,9 +124,10 @@ export function ChartCsvEditor({ chart, kind, onApply }: {
           </div>
           {!long && (!polar || rings) && (
             <fieldset className="min-w-0">
-              <legend className="mb-1.5 text-xs font-medium">{rings ? "Additional ring columns" : "Series columns"}</legend>
+              <legend className="mb-1.5 text-xs font-medium">{rings ? "Additional ring columns" : stackedBar ? "Stack group columns" : "Series columns"}</legend>
               <div className="grid max-h-28 min-w-0 grid-cols-2 gap-x-2 gap-y-1.5 overflow-y-auto">
-                {table.headers.filter((header) => header !== mapping.x && (!rings || header !== mapping.value)).map((header) => (
+                {table.headers.filter((header) => header !== mapping.x && (!rings || header !== mapping.value) &&
+                  (!numeric || numeric.includes(header) || mapping.columns.includes(header))).map((header) => (
                   <Label key={header} className="min-w-0 gap-1.5 text-xs" title={header}>
                     <Checkbox checked={mapping.columns.includes(header)} onCheckedChange={(checked) => update({
                       columns: checked ? [...mapping.columns, header] : mapping.columns.filter((column) => column !== header),
@@ -136,7 +142,7 @@ export function ChartCsvEditor({ chart, kind, onApply }: {
             {data && <p>{data.labels.length} {data.labels.length === 1 ? "category" : "categories"} · {seriesSummary}</p>}
             {data && (data.categoryCount > MAX_POINTS || data.seriesCount > MAX_SERIES) && (
               <p className="text-amber-700 dark:text-amber-400">
-                Found {data.categoryCount} categories and {data.seriesCount} series. Apply keeps up to {MAX_POINTS} categories and {MAX_SERIES} series in CSV order.
+                Found {data.categoryCount} categories and {data.seriesCount} {limitLabel}. Apply keeps up to {MAX_POINTS} categories and {MAX_SERIES} {limitLabel} in CSV order.
               </p>
             )}
           </div>

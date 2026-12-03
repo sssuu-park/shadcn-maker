@@ -281,6 +281,7 @@ function ThemePanel() {
               </button>
             ))}
           </div>
+          <p className="text-xs text-muted-foreground">Applying a palette resets custom series colors</p>
         </section>
         <section className="space-y-2">
           <SectionTitle>Preset</SectionTitle>

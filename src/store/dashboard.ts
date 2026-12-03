@@ -388,8 +388,24 @@ export const useDashboard = create<DashboardState>()((set, get) => ({
 
   setChartPalette: (id) => {
     const s = get()
-    if (s.theme.chartPalette === id) return
-    set({ ...historyPatch(s), theme: { ...s.theme, chartPalette: id } })
+    const widgets = s.widgets.map((widget) => {
+      const chart = widget.chart
+      if (!chart) return widget
+      const { bar, data } = chart
+      const resetNegativeColor = /^var\(\s*--chart-\d+\s*\)$/.test(bar.negativeColor.trim())
+      if (!resetNegativeColor && !data.series.some((series) => series.color)) return widget
+
+      return {
+        ...widget,
+        chart: {
+          ...chart,
+          bar: resetNegativeColor ? { ...bar, negativeColor: "" } : bar,
+          data: { ...data, series: data.series.map((series) => ({ ...series, color: "" })) },
+        },
+      }
+    })
+    if (s.theme.chartPalette === id && widgets.every((widget, i) => widget === s.widgets[i])) return
+    set({ ...historyPatch(s), theme: { ...s.theme, chartPalette: id }, widgets })
   },
 
   setToken: (token, value) => {

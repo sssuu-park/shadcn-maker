@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as R
 
 import { themeVars } from "@/lib/theme"
 import { cn } from "@/lib/utils"
-import { CANVAS_W, FOLD_H, GRID, MIN_H, MIN_W, useDashboard, type Snapshot, type WidgetInstance } from "@/store/dashboard"
+import { CANVAS_W, FOLD_H, GRID, MIN_W, minWidgetHeight, useDashboard, type Snapshot, type WidgetInstance } from "@/store/dashboard"
 import { contentStyle, frameClass, frameStyle } from "@/widgets/frame-style"
 import { ChartBlock } from "@/charts/ChartBlock"
 import { buildSettings } from "@/charts/settings"
@@ -48,8 +48,9 @@ function computeGeometry(kind: DragKind, o: WidgetInstance, dx: number, dy: numb
   let b = o.y + o.h
   if (left) l = Math.min(Math.max(0, snapTo(o.x + dx, snap)), r - MIN_W)
   if (right) r = Math.min(CANVAS_W, Math.max(snapTo(o.x + o.w + dx, snap), l + MIN_W))
-  if (top) t = Math.min(Math.max(0, snapTo(o.y + dy, snap)), b - MIN_H)
-  if (bottom) b = Math.min(canvasH, Math.max(snapTo(o.y + o.h + dy, snap), t + MIN_H))
+  const minHeight = minWidgetHeight(o.type)
+  if (top) t = Math.min(Math.max(0, snapTo(o.y + dy, snap)), b - minHeight)
+  if (bottom) b = Math.min(canvasH, Math.max(snapTo(o.y + o.h + dy, snap), t + minHeight))
   return { x: l, y: t, w: r - l, h: b - t }
 }
 

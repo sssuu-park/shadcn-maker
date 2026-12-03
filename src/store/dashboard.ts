@@ -16,9 +16,10 @@ export const GRID = 8
 /** Fit-to-content leaves this much space below the lowest widget. */
 const FIT_PADDING = 48
 export const MIN_W = 120
-export const MIN_H = 64
 export const ZOOM_MIN = 0.25
 export const ZOOM_MAX = 2
+
+export const minWidgetHeight = (type: string) => Math.min(64, WIDGET_MAP[type].size.h)
 
 export interface WidgetInstance {
   id: string
@@ -134,7 +135,7 @@ export const clampCanvasH = (v: number) => clamp(Math.round(v / GRID) * GRID, FO
 
 function geometryFor(w: WidgetInstance, g: Partial<Pick<WidgetInstance, "x" | "y" | "w" | "h">>, canvasH: number) {
   const width = clamp(Math.round(g.w ?? w.w), MIN_W, CANVAS_W)
-  const height = clamp(Math.round(g.h ?? w.h), MIN_H, canvasH)
+  const height = clamp(Math.round(g.h ?? w.h), minWidgetHeight(w.type), canvasH)
   const x = clamp(Math.round(g.x ?? w.x), 0, CANVAS_W - width)
   const y = clamp(Math.round(g.y ?? w.y), 0, canvasH - height)
   return { x, y, w: width, h: height }

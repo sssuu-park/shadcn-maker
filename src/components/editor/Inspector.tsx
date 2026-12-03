@@ -9,7 +9,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { CHART_PALETTES, CHART_SWATCH_TOKENS, MATCH_THEME } from "@/lib/chart-palettes"
 import { COLOR_TOKENS } from "@/lib/theme"
 import { DEFAULT_PRESET, THEME_PRESETS } from "@/lib/theme-presets"
-import { CANVAS_W, clampCanvasH, DEFAULT_CANVAS_H, FOLD_H, MAX_CANVAS_H, useDashboard, type ThemeMode, type WidgetInstance } from "@/store/dashboard"
+import { CANVAS_W, clampCanvasH, DEFAULT_CANVAS_H, FOLD_H, MAX_CANVAS_H, minWidgetHeight, useDashboard, type ThemeMode, type WidgetInstance } from "@/store/dashboard"
 import { WIDGET_MAP } from "@/widgets/registry"
 import { CELL_TYPES, COLUMN_ALIGNMENTS, columnKey, TABLE_BADGE_VARIANTS, type TableColumn } from "@/widgets/table-columns"
 import { ChartInspector } from "@/components/editor/ChartInspector"
@@ -85,7 +85,7 @@ function WidgetInspector({ widget }: { widget: WidgetInstance }) {
             <NumberField label="X" value={widget.x} min={0} max={CANVAS_W} onChange={(v) => geo({ x: v }, "x")} />
             <NumberField label="Y" value={widget.y} min={0} max={canvasH} onChange={(v) => geo({ y: v }, "y")} />
             <NumberField label="W" value={widget.w} min={120} max={CANVAS_W} onChange={(v) => geo({ w: v }, "w")} />
-            <NumberField label="H" value={widget.h} min={64} max={canvasH} onChange={(v) => geo({ h: v }, "h")} />
+            <NumberField label="H" value={widget.h} min={minWidgetHeight(widget.type)} max={canvasH} onChange={(v) => geo({ h: v }, "h")} />
           </div>
         </section>
 
@@ -201,7 +201,7 @@ function CanvasSection() {
   const setCanvasH = useDashboard((s) => s.setCanvasH)
   const growCanvas = useDashboard((s) => s.growCanvas)
   const fitCanvasToContent = useDashboard((s) => s.fitCanvasToContent)
-  const presets = [DEFAULT_CANVAS_H, 1620, 2160, 3240]
+  const presets = [DEFAULT_CANVAS_H, clampCanvasH(1620), 2160, 3240]
   return (
     <section className="space-y-3">
       <div className="space-y-1">

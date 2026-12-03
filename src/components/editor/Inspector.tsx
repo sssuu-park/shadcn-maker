@@ -5,14 +5,16 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Separator } from "@/components/ui/separator"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { CHART_PALETTES, CHART_SWATCH_TOKENS, MATCH_THEME } from "@/lib/chart-palettes"
 import { COLOR_TOKENS } from "@/lib/theme"
 import { DEFAULT_PRESET, THEME_PRESETS } from "@/lib/theme-presets"
 import { CANVAS_W, clampCanvasH, DEFAULT_CANVAS_H, FOLD_H, MAX_CANVAS_H, useDashboard, type ThemeMode, type WidgetInstance } from "@/store/dashboard"
 import { WIDGET_MAP } from "@/widgets/registry"
+import { CELL_TYPES, COLUMN_ALIGNMENTS, columnKey, TABLE_BADGE_VARIANTS, type TableColumn } from "@/widgets/table-columns"
 import { ChartInspector } from "@/components/editor/ChartInspector"
 import { ColorField, defaultToken, FieldControl, NumberField, SectionTitle } from "@/components/editor/fields"
-import { str } from "@/widgets/types"
+import { str, type PropValue } from "@/widgets/types"
 
 export function Inspector() {
   const selectedId = useDashboard((s) => s.selectedId)
@@ -106,6 +108,16 @@ function WidgetInspector({ widget }: { widget: WidgetInstance }) {
           </>
         )}
 
+        {def.columns && (
+          <>
+            <Separator />
+            <ColumnsSection
+              columns={def.columns(widget.props)}
+              onChange={(key, value) => set(widget.id, key, value, { key: `prop:${widget.id}:${key}` })}
+            />
+          </>
+        )}
+
         <Separator />
         <section className="space-y-3">
           <SectionTitle>Appearance</SectionTitle>
@@ -130,6 +142,48 @@ function WidgetInspector({ widget }: { widget: WidgetInstance }) {
         </section>
       </div>
     </div>
+  )
+}
+
+function ColumnsSection({ columns, onChange }: { columns: TableColumn[]; onChange: (key: string, value: PropValue) => void }) {
+  return (
+    <section className="min-w-0 space-y-3">
+      <SectionTitle>Columns</SectionTitle>
+      {columns.map((column, i) => {
+        const header = columnKey(i, "header")
+        const type = columnKey(i, "type")
+        const alignment = columnKey(i, "alignment")
+        const variant = columnKey(i, "badgeVariant")
+        return (
+          <fieldset key={i} className="w-full min-w-0 space-y-3 rounded-md border p-3">
+            <legend className="px-1 text-xs font-medium">Column {i + 1}</legend>
+            <FieldControl spec={{ key: header, label: "Header", kind: "text" }} value={column.header} onChange={(v) => onChange(header, v)} />
+            <FieldControl spec={{ key: type, label: "Type", kind: "select", options: [...CELL_TYPES] }} value={column.type} onChange={(v) => onChange(type, v)} />
+            <div className="min-w-0 space-y-1.5">
+              <Label id={alignment}>Alignment</Label>
+              <ToggleGroup
+                type="single"
+                size="sm"
+                variant="outline"
+                value={column.alignment}
+                onValueChange={(v) => {
+                  if (v || column.headerAlignment !== column.alignment) onChange(alignment, v || column.alignment)
+                }}
+                aria-labelledby={alignment}
+                className="w-full min-w-0"
+              >
+                {COLUMN_ALIGNMENTS.map(({ value, label }) => (
+                  <ToggleGroupItem key={value} value={value} className="min-w-0 flex-1 px-1 text-xs">{label}</ToggleGroupItem>
+                ))}
+              </ToggleGroup>
+            </div>
+            {column.type === "badge" && (
+              <FieldControl spec={{ key: variant, label: "Badge variant", kind: "select", options: [...TABLE_BADGE_VARIANTS] }} value={column.badgeVariant} onChange={(v) => onChange(variant, v)} />
+            )}
+          </fieldset>
+        )
+      })}
+    </section>
   )
 }
 

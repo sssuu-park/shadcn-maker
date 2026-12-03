@@ -2,6 +2,7 @@ import type { ComponentType } from "react"
 import type { LucideIcon } from "lucide-react"
 
 import type { ChartPreset } from "@/charts/settings"
+import type { TableColumn } from "@/widgets/table-columns"
 
 export type PropValue = string | number | boolean
 export type Props = Record<string, PropValue>
@@ -46,6 +47,8 @@ export interface WidgetDef {
   icon?: LucideIcon
   /** Chart widgets: the preset the generic ChartBlock renders from. */
   chart?: ChartPreset
+  /** Data columns shown in the Inspector, in CSV order. */
+  columns?: (props: Props) => TableColumn[]
   component: ComponentType<Props>
 }
 

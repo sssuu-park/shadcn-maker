@@ -15,9 +15,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Separator } from "@/components/ui/separator"
 import { Slider } from "@/components/ui/slider"
 import { Switch } from "@/components/ui/switch"
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { Table, TableBody, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { ALIGNMENT_CLASS, ColumnCell, readColumn } from "@/widgets/table-columns"
 import { bool, num, str, type FieldSpec, type Props, type WidgetDef } from "@/widgets/types"
 
 const list = (value: string) =>
@@ -87,12 +88,29 @@ function TextCard(p: Props) {
 
 // ---------- Data ----------
 
-function TableWidget(p: Props) {
-  const headers = list(str(p, "headers", "Invoice,Status,Amount"))
-  const rows = str(p, "rows")
+const invoiceHeaders = (p: Props) => list(str(p, "headers", "Invoice,Status,Amount"))
+const invoiceRows = (p: Props) =>
+  str(p, "rows")
     .split("\n")
     .map((line) => line.split(",").map((c) => c.trim()))
     .filter((r) => r.some(Boolean))
+
+function invoiceColumn(p: Props, index: number, header: string, last: boolean) {
+  return readColumn(p, index, header, index === 1 ? "badge" : last ? "number" : "text", last)
+}
+
+function invoiceTable(p: Props) {
+  const headers = invoiceHeaders(p)
+  const rows = invoiceRows(p)
+  const count = rows.reduce((max, row) => Math.max(max, row.length), headers.length)
+  const columns = Array.from({ length: count }, (_, i) => invoiceColumn(p, i, headers[i] ?? "", i === count - 1))
+  return { headers, rows, columns }
+}
+
+function TableWidget(p: Props) {
+  const { headers, rows, columns } = invoiceTable(p)
+  // Keep the original header count for uneven CSV until an extra column gets a header.
+  const headerCount = columns.reduce((count, column, i) => column.header ? Math.max(count, i + 1) : count, headers.length)
   return (
     <Card className="h-full gap-3 py-4">
       <CardHeader>
@@ -103,8 +121,8 @@ function TableWidget(p: Props) {
         <Table>
           <TableHeader>
             <TableRow>
-              {headers.map((h) => (
-                <TableHead key={h}>{h}</TableHead>
+              {columns.slice(0, headerCount).map((column, i) => (
+                <TableHead key={i} className={ALIGNMENT_CLASS[column.headerAlignment]}>{column.header}</TableHead>
               ))}
             </TableRow>
           </TableHeader>
@@ -112,9 +130,7 @@ function TableWidget(p: Props) {
             {rows.map((r, i) => (
               <TableRow key={i}>
                 {r.map((c, j) => (
-                  <TableCell key={j} className={j === r.length - 1 ? "text-right tabular-nums" : undefined}>
-                    {j === 1 ? <Badge variant="outline">{c}</Badge> : c}
-                  </TableCell>
+                  <ColumnCell key={j} column={invoiceColumn(p, j, headers[j] ?? "", j === r.length - 1)} value={c} />
                 ))}
               </TableRow>
             ))}
@@ -428,6 +444,7 @@ export const BASIC_WIDGETS: WidgetDef[] = [
       rows: "INV-001,Paid,$250.00\nINV-002,Pending,$150.00\nINV-003,Paid,$350.00\nINV-004,Overdue,$450.00",
     },
     fields: [F.text("title", "Title"), F.text("subtitle", "Description"), F.text("headers", "Headers (comma)"), F.area("rows", "Rows (CSV lines)")],
+    columns: (p) => invoiceTable(p).columns,
     primaryText: "title",
     component: TableWidget,
   }),

@@ -47,7 +47,8 @@ export interface ChartSettings {
   pie: { innerRadius: number; labels: boolean; rings: boolean; centerText: string }
   radar: { grid: "polygon" | "circle"; dots: boolean; fillOpacity: number }
   radial: { startAngle: number; endAngle: number; innerRadius: number; cornerRadius: number; centerText: string }
-  valueLabels: { show: boolean; position: "top" | "inside" }
+  /** position applies to grouped bars, area and line. Stacked bar segments are always centered. percent shows share of stack (100% layout); total adds a stack total (stacked bars). */
+  valueLabels: { show: boolean; position: "top" | "inside"; percent: boolean; total: boolean }
   legend: { show: boolean; position: "top" | "bottom" }
   tooltip: { indicator: "dot" | "line" | "none"; hideLabel: boolean; total: boolean }
   typography: Record<TypoKey, Typo>
@@ -143,7 +144,7 @@ export const BASE_SETTINGS: ChartSettings = {
   pie: { innerRadius: 0, labels: false, rings: false, centerText: "" },
   radar: { grid: "polygon", dots: false, fillOpacity: 0.6 },
   radial: { startAngle: 90, endAngle: -270, innerRadius: 30, cornerRadius: 10, centerText: "" },
-  valueLabels: { show: false, position: "top" },
+  valueLabels: { show: false, position: "top", percent: false, total: false },
   legend: { show: false, position: "bottom" },
   tooltip: { indicator: "dot", hideLabel: false, total: false },
   typography: TYPO_DEFAULTS,

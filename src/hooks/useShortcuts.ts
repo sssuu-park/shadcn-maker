@@ -1,0 +1,68 @@
+import { useEffect } from "react"
+
+import { useDashboard } from "@/store/dashboard"
+
+const isTypingTarget = (t: EventTarget | null) => {
+  if (!(t instanceof HTMLElement)) return false
+  return t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName) || !!t.closest("[role=listbox],[role=combobox]")
+}
+
+// Global editor shortcuts. Ignored while typing in a field.
+export function useShortcuts() {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (isTypingTarget(e.target)) return
+      const st = useDashboard.getState()
+      const mod = e.metaKey || e.ctrlKey
+      const key = e.key.toLowerCase()
+
+      if (mod && key === "z") {
+        e.preventDefault()
+        if (e.shiftKey) st.redo()
+        else st.undo()
+        return
+      }
+      if (mod && key === "y") {
+        e.preventDefault()
+        st.redo()
+        return
+      }
+      if (mod && key === "d") {
+        if (!st.selectedId) return
+        e.preventDefault()
+        st.duplicate(st.selectedId)
+        return
+      }
+      if (!st.selectedId) {
+        if (e.key === "Escape") st.select(null)
+        return
+      }
+      if (e.key === "Delete" || e.key === "Backspace") {
+        e.preventDefault()
+        st.removeSelected()
+        return
+      }
+      if (e.key === "Escape") {
+        st.select(null)
+        return
+      }
+      const step = e.shiftKey ? 10 : 1
+      const moves: Record<string, [number, number]> = {
+        ArrowLeft: [-step, 0],
+        ArrowRight: [step, 0],
+        ArrowUp: [0, -step],
+        ArrowDown: [0, step],
+      }
+      if (moves[e.key]) {
+        e.preventDefault()
+        const [dx, dy] = moves[e.key]
+        st.nudgeSelected(dx, dy)
+        return
+      }
+      if (e.key === "]") st.reorder(st.selectedId, "forward")
+      if (e.key === "[") st.reorder(st.selectedId, "backward")
+    }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [])
+}

@@ -1,5 +1,6 @@
 import { create } from "zustand"
 
+import { buildSettings, normalize, type ChartSettings } from "@/charts/settings"
 import { DEFAULT_PRESET, THEME_PRESETS } from "@/lib/theme-presets"
 import { createDefaultWidgets, makeWidget, uid } from "@/store/defaults"
 import { WIDGET_MAP } from "@/widgets/registry"
@@ -21,6 +22,8 @@ export interface WidgetInstance {
   w: number
   h: number
   props: Props
+  /** Chart widgets only: data, axes, shape and typography (see src/charts/settings.ts). */
+  chart?: ChartSettings
 }
 
 export type ThemeMode = "light" | "dark"
@@ -67,6 +70,8 @@ export interface DashboardState extends Snapshot {
   setGeometry: (id: string, g: Partial<Pick<WidgetInstance, "x" | "y" | "w" | "h">>, opts?: RecordOpts) => void
   nudgeSelected: (dx: number, dy: number) => void
   setProp: (id: string, key: string, value: PropValue, opts?: RecordOpts) => void
+  /** Replaces a chart widget's settings with the result of `fn` applied to the current ones. */
+  patchChart: (id: string, fn: (c: ChartSettings) => ChartSettings, opts?: RecordOpts) => void
   removeSelected: () => void
   duplicate: (id: string) => void
   reorder: (id: string, dir: "forward" | "backward" | "front" | "back") => void
@@ -135,6 +140,16 @@ export function presetOverrides(id: string = DEFAULT_PRESET): Record<ThemeMode, 
   return { light: { ...p.light }, dark: { ...p.dark } }
 }
 
+const LEGACY_CHART_PROPS = ["title", "subtitle", "c1", "c2", "c3", "c4", "c5"]
+
+// Title and description from the pre-settings chart props, applied before normalization.
+function legacyChartFields(p: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {}
+  if (typeof p.title === "string" && p.title) out.title = p.title
+  if (typeof p.subtitle === "string" && p.subtitle) out.description = p.subtitle
+  return out
+}
+
 /** Validates untrusted layout JSON (localStorage or an imported file). Returns null when unusable. */
 export function parseLayout(raw: unknown): { widgets: WidgetInstance[]; theme: ThemeState } | null {
   if (!raw || typeof raw !== "object") return null
@@ -147,17 +162,30 @@ export function parseLayout(raw: unknown): { widgets: WidgetInstance[]; theme: T
     const def = typeof w.type === "string" ? WIDGET_MAP[w.type] : undefined
     if (!def || typeof w.id !== "string") continue
     const props: Props = { ...def.defaults }
-    if (w.props && typeof w.props === "object") {
-      for (const [k, v] of Object.entries(w.props as Record<string, unknown>)) {
-        if (typeof v === "string" || typeof v === "number" || typeof v === "boolean") props[k] = v
+    const savedProps: Record<string, unknown> = w.props && typeof w.props === "object" ? (w.props as Record<string, unknown>) : {}
+    for (const [k, v] of Object.entries(savedProps)) {
+      if (typeof v === "string" || typeof v === "number" || typeof v === "boolean") props[k] = v
+    }
+    // Chart widgets moved their text and series colors from props into `chart`. Older layouts migrate here.
+    let chart: ChartSettings | undefined
+    if (def.chart) {
+      const base = buildSettings(def.chart)
+      const rawChart = w.chart && typeof w.chart === "object" && !Array.isArray(w.chart) ? (w.chart as Record<string, unknown>) : null
+      chart = normalize(rawChart ?? legacyChartFields(savedProps), base)
+      if (!rawChart) {
+        chart.data.series.forEach((sr, i) => {
+          const c = savedProps[`c${i + 1}`]
+          if (typeof c === "string" && c) sr.color = c
+        })
       }
+      for (const k of LEGACY_CHART_PROPS) delete props[k]
     }
     const num = (v: unknown, d: number) => (typeof v === "number" && Number.isFinite(v) ? v : d)
     const geo = geometryFor(
       { id: w.id, type: def.type, x: 0, y: 0, w: def.size.w, h: def.size.h, props },
       { x: num(w.x, 0), y: num(w.y, 0), w: num(w.w, def.size.w), h: num(w.h, def.size.h) },
     )
-    widgets.push({ id: w.id, type: def.type, ...geo, props })
+    widgets.push({ id: w.id, type: def.type, ...geo, props, ...(chart ? { chart } : {}) })
   }
   const t = (r.theme ?? {}) as Partial<ThemeState>
   const overrides = t.overrides ? { light: {}, dark: {} } as Record<ThemeMode, TokenMap> : presetOverrides()
@@ -256,6 +284,18 @@ export const useDashboard = create<DashboardState>()((set, get) => ({
     const target = s.widgets.find((w) => w.id === id)
     if (!target) return
     get().setGeometry(target.id, { x: target.x + dx, y: target.y + dy }, { key: `nudge:${target.id}` })
+  },
+
+  patchChart: (id, fn, opts) => {
+    const s = get()
+    const target = s.widgets.find((w) => w.id === id)
+    if (!target?.chart) return
+    const chart = fn(target.chart)
+    if (chart === target.chart) return
+    set({
+      ...historyPatch(s, opts),
+      widgets: s.widgets.map((w) => (w.id === id ? { ...w, chart } : w)),
+    })
   },
 
   setProp: (id, key, value, opts) => {

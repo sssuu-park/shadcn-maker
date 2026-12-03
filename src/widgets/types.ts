@@ -1,6 +1,8 @@
 import type { ComponentType } from "react"
 import type { LucideIcon } from "lucide-react"
 
+import type { ChartPreset } from "@/charts/settings"
+
 export type PropValue = string | number | boolean
 export type Props = Record<string, PropValue>
 
@@ -42,6 +44,8 @@ export interface WidgetDef {
   /** Prop edited by double-clicking the widget on the artboard. */
   primaryText?: string
   icon?: LucideIcon
+  /** Chart widgets: the preset the generic ChartBlock renders from. */
+  chart?: ChartPreset
   component: ComponentType<Props>
 }
 

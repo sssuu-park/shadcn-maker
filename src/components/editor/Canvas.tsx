@@ -4,6 +4,8 @@ import { themeVars } from "@/lib/theme"
 import { cn } from "@/lib/utils"
 import { CANVAS_H, CANVAS_W, GRID, MIN_H, MIN_W, useDashboard, type Snapshot, type WidgetInstance } from "@/store/dashboard"
 import { contentStyle, frameClass, frameStyle } from "@/widgets/frame-style"
+import { ChartBlock } from "@/charts/ChartBlock"
+import { buildSettings } from "@/charts/settings"
 import { WIDGET_MAP } from "@/widgets/registry"
 
 type DragKind = "move" | "n" | "s" | "e" | "w" | "ne" | "nw" | "se" | "sw"
@@ -198,7 +200,7 @@ export function WidgetNode({
         style={frameStyle(w.props)}
       >
         <div className="absolute" style={contentStyle(w.props)}>
-          {Comp && <Comp {...w.props} />}
+          {def?.chart ? <ChartBlock kind={def.chart.kind} s={w.chart ?? buildSettings(def.chart)} /> : Comp && <Comp {...w.props} />}
         </div>
       </div>
       {!preview && (

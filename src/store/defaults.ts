@@ -1,3 +1,4 @@
+import { buildSettings } from "@/charts/settings"
 import { WIDGET_MAP } from "@/widgets/registry"
 import type { Props } from "@/widgets/types"
 import type { WidgetInstance } from "@/store/dashboard"
@@ -18,6 +19,7 @@ export function makeWidget(
     w: geometry.w ?? def.size.w,
     h: geometry.h ?? def.size.h,
     props: { ...def.defaults, ...props },
+    ...(def.chart ? { chart: buildSettings(def.chart) } : {}),
   }
 }
 

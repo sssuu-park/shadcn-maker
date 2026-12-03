@@ -53,7 +53,7 @@ const ICON_BY_TYPE: Record<string, LucideIcon> = {
   carousel: Sparkles,
 }
 
-// Chart series colors (c1..c5) are declared on the chart defs; frame colors are appended to all.
+// Chart series colors live in each chart's settings (src/charts/settings.ts); frame colors are appended to all.
 function finalize(d: WidgetDef): WidgetDef {
   const icon = ICON_BY_TYPE[d.type] ?? ICON_BY_PREFIX.find(([p]) => d.type.startsWith(p))?.[1] ?? ICON_BY_CATEGORY[d.category]
   return {

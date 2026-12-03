@@ -43,7 +43,9 @@ shadcn 컴포넌트를 추가하려면 `npx shadcn@latest add <name>`을 사용�
 ## 구조
 
 - `src/widgets/registry.tsx`: 위젯 등록부. 타입 → 라벨, 카테고리, 기본 크기, 기본 속성, 편집 가능한 필드 스키마, 컴포넌트.
-- `src/widgets/charts.tsx`, `src/widgets/basic.tsx`: 위젯 정의와 래퍼. 차트 블록은 `src/components/chart-*.tsx`에 설치되어 있으며, `title`/`subtitle` prop을 받도록 최소한으로 수정했습니다.
+- `src/widgets/charts.tsx`, `src/widgets/basic.tsx`: 위젯 정의와 래퍼. 차트 위젯 37종은 `src/charts/presets.ts`의 프리셋이며, 공용 렌더러 `src/charts/ChartBlock.tsx`(shadcn `ChartContainer`/`ChartTooltip`/`ChartLegend` + Recharts)가 그립니다.
+- `src/charts/settings.ts`: 차트 설정 모델(데이터, 축, 막대/선/영역/파이/레이더/방사 옵션, 타이포그래피). 위젯 인스턴스의 `chart` 필드로 저장되어 실행 취소, 자동 저장, Export/Import에 함께 담깁니다. 이전 형식 레이아웃은 불러올 때 기본값으로 채워집니다.
+- `src/components/editor/ChartInspector.tsx`: 차트 인스펙터(접을 수 있는 Text, Data, Series, X/Y axis, Layout & style, Labels & legend, Typography 섹션).
 - `src/widgets/frame-style.ts`: 위젯 색 속성을 프레임의 CSS 변수(`--card`, `--border`, `--chart-N`)로 매핑합니다.
 - `src/store/dashboard.ts`: zustand 상태, 실행 취소/다시 실행, 저장/검증.
 - `src/components/editor/`: 캔버스, 팔레트, 인스펙터, 툴바.
@@ -54,7 +56,7 @@ shadcn 컴포넌트를 추가하려면 `npx shadcn@latest add <name>`을 사용�
 
 ## 알려진 한계
 
-- 위젯 내용은 샘플 데이터입니다. 표·차트의 데이터 자체는 편집할 수 없고(표의 행만 텍스트로 편집 가능), 제목·설명·색만 바꿀 수 있습니다.
+- 위젯 내용은 샘플 데이터입니다. 차트는 데이터 표에서 값, 포인트 수(3–60), X 단위, 시리즈 수(1–5)를 편집하고 무작위/추세/계절 생성을 할 수 있지만, 표·카드의 데이터는 여전히 편집할 수 없습니다(표의 행만 텍스트로 편집 가능).
 - 편집 모드에서는 위젯 위에 드래그용 오버레이가 있어 내부 상호작용이 막힙니다. 상호작용이 필요하면 Preview를 켜세요.
-- 차트 블록의 푸터 문구(예: "Trending up by 5.2%")는 원본 그대로입니다.
+- 차트 푸터 문구는 위젯마다 편집할 수 있지만 기본값은 원본 블록의 문구(예: "Trending up by 5.2%")입니다.
 - 모바일 화면에서의 편집은 지원하지 않습니다(데스크톱 전용).

@@ -1,4 +1,5 @@
 import type { ComponentType } from "react"
+import type { LucideIcon } from "lucide-react"
 
 export type PropValue = string | number | boolean
 export type Props = Record<string, PropValue>
@@ -24,6 +25,8 @@ export interface FieldSpec {
   max?: number
   step?: number
   placeholder?: string
+  /** "appearance" fields render in the Appearance section of the inspector. */
+  group?: "appearance"
 }
 
 export interface WidgetDef {
@@ -38,6 +41,7 @@ export interface WidgetDef {
   fields: FieldSpec[]
   /** Prop edited by double-clicking the widget on the artboard. */
   primaryText?: string
+  icon?: LucideIcon
   component: ComponentType<Props>
 }
 

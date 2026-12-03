@@ -25,6 +25,18 @@ import { ChartRadialShape } from "@/components/chart-radial-shape"
 import { ChartRadialSimple } from "@/components/chart-radial-simple"
 import { ChartRadialStacked } from "@/components/chart-radial-stacked"
 import { ChartRadialText } from "@/components/chart-radial-text"
+import { ChartAreaLegend } from "@/components/chart-area-legend"
+import { ChartAreaLinear } from "@/components/chart-area-linear"
+import { ChartBarMixed } from "@/components/chart-bar-mixed"
+import { ChartBarNegative } from "@/components/chart-bar-negative"
+import { ChartLineLinear } from "@/components/chart-line-linear"
+import { ChartPieLegend } from "@/components/chart-pie-legend"
+import { ChartRadarLegend } from "@/components/chart-radar-legend"
+import { ChartRadialGrid } from "@/components/chart-radial-grid"
+import { ChartTooltipAdvanced } from "@/components/chart-tooltip-advanced"
+import { ChartTooltipDefault } from "@/components/chart-tooltip-default"
+import { ChartTooltipIcons } from "@/components/chart-tooltip-icons"
+import { ChartTooltipIndicatorLine } from "@/components/chart-tooltip-indicator-line"
 import type { ChartBlockProps } from "@/lib/chart-props"
 import { str, type CategoryId, type FieldSpec, type Props, type WidgetDef } from "@/widgets/types"
 
@@ -103,4 +115,16 @@ export const CHART_WIDGETS: WidgetDef[] = [
   chart("chart-radial-stacked", "Radial · Stacked", ChartRadialStacked, { w: 400, h: 360 }, "Radial chart with stacked sections"),
   chart("chart-radial-text", "Radial · Text", ChartRadialText, { w: 400, h: 360 }, "Radial chart with center text"),
   chart("chart-radial-shape", "Radial · Shape", ChartRadialShape, { w: 400, h: 360 }, "Radial chart with custom shape"),
+  chart("chart-area-linear", "Area · Linear", ChartAreaLinear, { w: 640, h: 400 }, "Area chart with linear curve"),
+  chart("chart-area-legend", "Area · Legend", ChartAreaLegend, { w: 640, h: 400 }, "Area chart with legend"),
+  chart("chart-bar-mixed", "Bar · Mixed", ChartBarMixed, { w: 640, h: 400 }, "Mixed bar chart"),
+  chart("chart-bar-negative", "Bar · Negative", ChartBarNegative, { w: 640, h: 400 }, "Bar chart with negative values"),
+  chart("chart-line-linear", "Line · Linear", ChartLineLinear, { w: 640, h: 400 }, "Linear line chart"),
+  chart("chart-pie-legend", "Pie · Legend", ChartPieLegend, { w: 480, h: 400 }, "Pie chart with legend"),
+  chart("chart-radar-legend", "Radar · Legend", ChartRadarLegend, { w: 420, h: 400 }, "Radar chart with legend"),
+  chart("chart-radial-grid", "Radial · Grid", ChartRadialGrid, { w: 400, h: 360 }, "Radial chart with grid"),
+  chart("chart-tooltip-default", "Tooltip · Default", ChartTooltipDefault, { w: 640, h: 400 }, "Chart with default tooltip"),
+  chart("chart-tooltip-advanced", "Tooltip · Advanced", ChartTooltipAdvanced, { w: 640, h: 400 }, "Chart with advanced tooltip"),
+  chart("chart-tooltip-icons", "Tooltip · Icons", ChartTooltipIcons, { w: 640, h: 400 }, "Chart with icon tooltip"),
+  chart("chart-tooltip-indicator-line", "Tooltip · Indicator line", ChartTooltipIndicatorLine, { w: 640, h: 400 }, "Chart with line-indicator tooltip"),
 ]

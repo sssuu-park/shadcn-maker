@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { Textarea } from "@/components/ui/textarea"
 import {
   clamp,
@@ -37,6 +38,49 @@ import { WIDGET_MAP } from "@/widgets/registry"
 
 type Opt = { value: string; label: string }
 
+const BAR_LAYOUTS = [
+  { value: "grouped", label: "Grouped" },
+  { value: "stacked", label: "Stacked" },
+  { value: "percent", label: "100%" },
+] as const
+const SHAPE_LAYOUTS = [
+  { value: "overlap", label: "Overlap" },
+  { value: "stacked", label: "Stacked" },
+  { value: "percent", label: "100%" },
+] as const
+
+// Stacking control shown first in Layout. Stacked and 100% need at least two series to mean anything,
+// so a single-series chart gets a hint with a one-click "Add series".
+function LayoutPicker({ label, value, options, seriesCount, onChange, onAddSeries }: { label: string; value: string; options: readonly Opt[]; seriesCount: number; onChange: (v: string) => void; onAddSeries: () => void }) {
+  const needsSeries = value !== options[0].value && seriesCount < 2
+  return (
+    <div className="grid gap-1.5">
+      <Label className="text-xs">{label}</Label>
+      <ToggleGroup
+        type="single"
+        variant="outline"
+        size="sm"
+        value={value}
+        onValueChange={(v) => v && onChange(v)}
+        aria-label={label}
+        className="w-full"
+      >
+        {options.map((o) => (
+          <ToggleGroupItem key={o.value} value={o.value} aria-label={o.label} className="flex-1">
+            {o.label}
+          </ToggleGroupItem>
+        ))}
+      </ToggleGroup>
+      {needsSeries && (
+        <div className="flex items-center justify-between gap-2 rounded-md border border-dashed bg-muted/40 px-2 py-1.5 text-xs text-muted-foreground">
+          <span>Needs 2+ series to stack.</span>
+          <Button size="sm" variant="secondary" className="h-6 px-2 text-xs" onClick={onAddSeries}>Add series</Button>
+        </div>
+      )}
+    </div>
+  )
+}
+
 // Chart settings editor. Sections are collapsible; only the controls that apply to the widget's kind are shown.
 export function ChartInspector({ widget }: { widget: WidgetInstance }) {
   const c = widget.chart
@@ -58,7 +102,7 @@ export function ChartInspector({ widget }: { widget: WidgetInstance }) {
   return (
     <section className="space-y-2">
       <div className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Chart</div>
-      <Accordion type="multiple" defaultValue={["text", "data"]} className="rounded-md border px-3">
+      <Accordion type="multiple" defaultValue={cartesian ? ["text", "data", "layout"] : ["text", "data"]} className="rounded-md border px-3">
         <Group value="text" title="Text">
           <Tx label="Title" value={c.title} onChange={(v) => patch("title", v)} />
           <Tx label="Description" value={c.description} onChange={(v) => patch("description", v)} />
@@ -177,10 +221,36 @@ export function ChartInspector({ widget }: { widget: WidgetInstance }) {
         )}
 
         <Group value="layout" title="Layout & style">
+          {cartesian && (
+            <LayoutPicker
+              label={kind === "bar" ? "Bar layout" : "Series layout"}
+              value={kind === "bar" ? c.bar.layout : c.shape.layout}
+              options={kind === "bar" ? BAR_LAYOUTS : SHAPE_LAYOUTS}
+              seriesCount={c.data.series.length}
+              onChange={(v) => patch(kind === "bar" ? "bar.layout" : "shape.layout", v)}
+              onAddSeries={() => apply((cur) => setSeriesCount(cur, 2))}
+            />
+          )}
+          {kind === "bar" && (
+            <div className="space-y-3 rounded-md border p-2">
+              <Sw label="Value labels" checked={c.valueLabels.show} onChange={(v) => patch("valueLabels.show", v)} />
+              {c.valueLabels.show && c.bar.layout === "grouped" && (
+                <Sel label="Value label position" value={c.valueLabels.position} options={[{ value: "top", label: "Outside end" }, { value: "inside", label: "Inside end" }]} onChange={(v) => patch("valueLabels.position", v)} />
+              )}
+              {c.valueLabels.show && c.bar.layout === "stacked" && (
+                <Sw label="Stack total label" checked={c.valueLabels.total} onChange={(v) => patch("valueLabels.total", v)} />
+              )}
+              {c.valueLabels.show && c.bar.layout === "percent" && (
+                <Sw label="Show share (%) instead of value" checked={c.valueLabels.percent} onChange={(v) => patch("valueLabels.percent", v)} />
+              )}
+              {c.valueLabels.show && c.bar.layout !== "grouped" && (
+                <p className="text-xs text-muted-foreground">Segment labels are centered in each segment and hidden when a segment is too small.</p>
+              )}
+            </div>
+          )}
           {kind === "bar" && (
             <>
               <Sel label="Orientation" value={c.bar.orientation} options={[{ value: "vertical", label: "Vertical" }, { value: "horizontal", label: "Horizontal" }]} onChange={(v) => patch("bar.orientation", v)} />
-              <Sel label="Layout" value={c.bar.layout} options={[{ value: "grouped", label: "Grouped (side by side)" }, { value: "stacked", label: "Stacked" }, { value: "percent", label: "100% stacked" }]} onChange={(v) => patch("bar.layout", v)} />
               <NumRow label="Bar radius px" value={c.bar.radius} min={0} max={24} onChange={(v) => patch("bar.radius", v)} />
               <NumRow label="Category gap %" value={c.bar.categoryGap} min={0} max={90} onChange={(v) => patch("bar.categoryGap", v)} />
               <NumRow label="Gap between bars px" value={c.bar.barGap} min={0} max={30} onChange={(v) => patch("bar.barGap", v)} />
@@ -189,7 +259,6 @@ export function ChartInspector({ widget }: { widget: WidgetInstance }) {
           )}
           {(kind === "area" || kind === "line") && (
             <>
-              <Sel label="Series layout" value={c.shape.layout} options={[{ value: "overlap", label: "Overlap (not stacked)" }, { value: "stacked", label: "Stacked" }, { value: "percent", label: "100% stacked" }]} onChange={(v) => patch("shape.layout", v)} />
               <Sel label="Curve" value={c.shape.curve} options={[{ value: "monotone", label: "Monotone" }, { value: "natural", label: "Natural" }, { value: "linear", label: "Linear" }, { value: "step", label: "Step" }]} onChange={(v) => patch("shape.curve", v)} />
               <NumRow label="Stroke width px" value={c.shape.strokeWidth} min={1} max={8} onChange={(v) => patch("shape.strokeWidth", v)} />
               <Sw label="Dots" checked={c.shape.dots} onChange={(v) => patch("shape.dots", v)} />
@@ -233,8 +302,8 @@ export function ChartInspector({ widget }: { widget: WidgetInstance }) {
         </Group>
 
         <Group value="labels" title="Labels & legend">
-          {(cartesian || kind === "pie") && <Sw label={kind === "pie" ? "Slice labels" : "Value labels"} checked={kind === "pie" ? c.pie.labels : c.valueLabels.show} onChange={(v) => patch(kind === "pie" ? "pie.labels" : "valueLabels.show", v)} />}
-          {cartesian && c.valueLabels.show && (
+          {(kind === "area" || kind === "line" || kind === "pie") && <Sw label={kind === "pie" ? "Slice labels" : "Value labels"} checked={kind === "pie" ? c.pie.labels : c.valueLabels.show} onChange={(v) => patch(kind === "pie" ? "pie.labels" : "valueLabels.show", v)} />}
+          {(kind === "area" || kind === "line") && c.valueLabels.show && (
             <Sel label="Value label position" value={c.valueLabels.position} options={[{ value: "top", label: "Outside" }, { value: "inside", label: "Inside" }]} onChange={(v) => patch("valueLabels.position", v)} />
           )}
           {kind !== "radial" && <Sw label="Legend" checked={c.legend.show} onChange={(v) => patch("legend.show", v)} />}

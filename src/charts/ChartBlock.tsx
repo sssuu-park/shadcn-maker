@@ -56,6 +56,37 @@ export function ChartBlock({ kind, s }: { kind: ChartKind; s: ChartSettings }) {
   )
 }
 
+type BarLabelPlace = "center" | "top" | "insideTop" | "right" | "insideRight"
+
+// Recharts LabelList content for bars. Positions are computed from the bar box so labels work in both
+// orientations. With fit on, a label is dropped when its bar is too small to hold the text.
+function barLabel(o: { text: (i: number) => string; place: BarLabelPlace; fit: boolean; fontSize: number; weight: number; fill: string }) {
+  return (p: { x?: number | string; y?: number | string; width?: number | string; height?: number | string; index?: number | string }) => {
+    const x = Number(p.x ?? 0)
+    const y = Number(p.y ?? 0)
+    const width = Number(p.width ?? 0)
+    const height = Number(p.height ?? 0)
+    const index = p.index === undefined ? undefined : Number(p.index)
+    if (index === undefined || index < 0) return null
+    const text = o.text(index)
+    if (!text) return null
+    if (o.fit && (width < text.length * o.fontSize * 0.6 + 4 || height < o.fontSize + 6)) return null
+    let tx = x + width / 2
+    let ty = y + height / 2
+    let anchor: "start" | "middle" | "end" = "middle"
+    let base: "central" | "auto" | "hanging" = "central"
+    if (o.place === "top") { ty = y - 6; base = "auto" }
+    else if (o.place === "insideTop") { ty = y + 4; base = "hanging" }
+    else if (o.place === "right") { tx = x + width + 6; anchor = "start" }
+    else if (o.place === "insideRight") { tx = x + width - 6; anchor = "end" }
+    return (
+      <text x={tx} y={ty} textAnchor={anchor} dominantBaseline={base} fill={o.fill} fontSize={o.fontSize} fontWeight={o.weight} style={{ pointerEvents: "none" }}>
+        {text}
+      </text>
+    )
+  }
+}
+
 function ChartCard({ kind, s, lv }: { kind: ChartKind; s: ChartSettings; lv: Levels }) {
   const gid = useId().replace(/[^a-zA-Z0-9]/g, "")
   const T = s.typography
@@ -115,6 +146,44 @@ function ChartCard({ kind, s, lv }: { kind: ChartKind; s: ChartSettings; lv: Lev
     />
   )
   const legend = lv.legend ? <ChartLegend verticalAlign={s.legend.position === "top" ? "top" : "bottom"} content={<LegendBody s={s} />} /> : null
+  // Bar value labels: per-bar for grouped, centered per segment for stacked, optional stack total and percent share.
+  const raw = (key: string, i: number) => Number(rows[i]?.[key] ?? 0)
+  const totals = rows.map((_, i) => visible.reduce((a, x) => a + raw(x.key, i), 0))
+  const barLabels = (key: string, last: boolean) => {
+    if (!s.valueLabels.show) return null
+    const fs = T.label.size
+    const weight = T.label.weight
+    const outside = T.label.color || "var(--foreground)"
+    const inside = T.label.color || "#ffffff"
+    const val = (i: number) => formatNumber(raw(key, i), s.yAxis)
+    if (layout === "stacked" || layout === "percent") {
+      const share = layout === "percent" && s.valueLabels.percent
+      const seg = (
+        <LabelList
+          key="seg"
+          content={barLabel({ text: (i) => (share ? `${totals[i] ? Math.round((raw(key, i) / totals[i]) * 100) : 0}%` : val(i)), place: "center", fit: true, fontSize: fs, weight, fill: inside })}
+        />
+      )
+      const total = last && layout === "stacked" && s.valueLabels.total
+      return (
+        <>
+          {seg}
+          {total ? (
+            <LabelList
+              key="total"
+              content={barLabel({ text: (i) => formatNumber(totals[i], s.yAxis), place: horiz ? "right" : "top", fit: false, fontSize: fs, weight, fill: outside })}
+            />
+          ) : null}
+        </>
+      )
+    }
+    const place: BarLabelPlace = s.valueLabels.position === "inside" ? (horiz ? "insideRight" : "insideTop") : horiz ? "right" : "top"
+    return (
+      <LabelList
+        content={barLabel({ text: val, place, fit: false, fontSize: fs, weight, fill: s.valueLabels.position === "inside" ? inside : outside })}
+      />
+    )
+  }
   const valueLabel = (key: string, pos: "top" | "inside", horizontal: boolean) => {
     const position = horizontal ? (pos === "inside" ? "insideRight" : "right") : pos === "inside" ? "insideTop" : "top"
     return s.valueLabels.show ? (
@@ -158,7 +227,7 @@ function ChartCard({ kind, s, lv }: { kind: ChartKind; s: ChartSettings; lv: Lev
               {j === visible[0].j && s.bar.negativeColor
                 ? rows.map((row, i) => <Cell key={i} fill={Number(row[key]) < 0 ? s.bar.negativeColor : color} />)
                 : null}
-              {valueLabel(key, s.valueLabels.position, horiz)}
+              {barLabels(key, last)}
             </Bar>
           )
         })}

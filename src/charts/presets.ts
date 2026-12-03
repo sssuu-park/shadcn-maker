@@ -1,6 +1,6 @@
 import type { ChartPreset } from "@/charts/settings"
 
-// The 37 chart blocks of the palette. Each is a preset for the generic renderer (ChartBlock):
+// The 38 chart blocks of the palette. Each is a preset for the generic renderer (ChartBlock):
 // the kind, the look-defining settings, and the original copy and sample data.
 
 const FOOT = "Trending up by 5.2% this month\nShowing total visitors for the last 6 months"
@@ -182,6 +182,27 @@ export const CHART_PRESETS: ChartPreset[] = [
       { name: "Mobile", values: MOBILE },
     ],
     settings: { xAxis: { format: "MMM" }, bar: { layout: "stacked", radius: 4 }, legend: { show: true, position: "bottom" } },
+  },
+  {
+    ...bar,
+    id: "chart-bar-grouped-stacked",
+    label: "Bar · Grouped stacked",
+    description: "Stacked bars side by side by group (gender × age)",
+    title: "Monthly sales by gender & age",
+    subtitle: "Sales by gender and age group, January - June 2024",
+    footer: "Each column is one month: male stack on the left, female on the right\nSeries with the same group stack together",
+    ...MONTH_UNIT,
+    series: [
+      { name: "20s", group: "Male", values: [120, 132, 101, 134, 90, 150] },
+      { name: "30s", group: "Male", values: [98, 110, 120, 105, 95, 130] },
+      { name: "40s", group: "Male", values: [70, 75, 80, 72, 68, 90] },
+      { name: "50s+", group: "Male", values: [40, 45, 52, 48, 39, 60] },
+      { name: "20s", group: "Female", values: [140, 128, 118, 150, 120, 160] },
+      { name: "30s", group: "Female", values: [105, 99, 112, 117, 101, 124] },
+      { name: "40s", group: "Female", values: [76, 82, 74, 85, 79, 88] },
+      { name: "50s+", group: "Female", values: [38, 42, 47, 44, 51, 55] },
+    ],
+    settings: { xAxis: { format: "MMM" }, bar: { layout: "stacked", radius: 4, groupLabels: true }, legend: { show: true, position: "bottom" } },
   },
   {
     ...bar,

@@ -1,4 +1,5 @@
 import { useEffect, useId, useState, type ReactNode } from "react"
+import { ChevronDown, ChevronUp, X } from "lucide-react"
 
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion"
 import { Button } from "@/components/ui/button"
@@ -17,7 +18,10 @@ import {
   MAX_POINTS,
   MAX_SERIES,
   MIN_POINTS,
+  moveGroup,
   NUM_FORMATS,
+  renameGroup,
+  seriesColors,
   setCount,
   setLabel,
   setPath,
@@ -26,6 +30,7 @@ import {
   setStart,
   setUnit,
   setValue,
+  stackGroups,
   TYPO_KEYS,
   TYPO_LABELS,
   type ChartSettings,
@@ -98,6 +103,8 @@ export function ChartInspector({ widget }: { widget: WidgetInstance }) {
   const fmtOptions: Opt[] = isDate ? DATE_FORMATS : [{ value: "raw", label: "Raw text" }]
   const single = kind === "pie" || kind === "radial"
   const shownSeries = single ? c.data.series.slice(0, 1) : c.data.series
+  const colors = seriesColors(c.data.series)
+  const groups = stackGroups(c.data.series)
 
   return (
     <section className="space-y-2">
@@ -148,7 +155,10 @@ export function ChartInspector({ widget }: { widget: WidgetInstance }) {
                 <tr className="text-left text-muted-foreground">
                   <th className="px-2 py-1 font-medium">{single ? "Slice" : "Point"}</th>
                   {shownSeries.map((sr, j) => (
-                    <th key={j} className="px-2 py-1 font-medium">{sr.name}</th>
+                    <th key={j} className="px-2 py-1 font-medium">
+                      {kind === "bar" && sr.group && <div className="text-[10px] font-normal">{sr.group}</div>}
+                      {sr.name}
+                    </th>
                   ))}
                 </tr>
               </thead>
@@ -182,16 +192,57 @@ export function ChartInspector({ widget }: { widget: WidgetInstance }) {
               <ColorField
                 label="Color"
                 value={sr.color}
-                fallbackToken={`var(--chart-${j + 1})`}
+                fallbackToken={colors[j]}
                 onChange={(v) => apply((cur) => setSeries(cur, j, { color: v }), `scolor:${j}`)}
               />
+              {kind === "bar" && (
+                <CommitText
+                  label="Stack group"
+                  value={sr.group}
+                  placeholder="None (single stack)"
+                  list={`groups-${id}`}
+                  onCommit={(v) => apply((cur) => setSeries(cur, j, { group: v.trim() }))}
+                />
+              )}
               <div className="flex items-center justify-between">
                 <Label className="text-xs">Visible</Label>
                 <Switch checked={sr.visible} onCheckedChange={(v) => apply((cur) => setSeries(cur, j, { visible: v }))} aria-label={`Series ${j + 1} visible`} />
               </div>
             </div>
           ))}
+          {kind === "bar" && (
+            <datalist id={`groups-${id}`}>
+              {groups.map((g) => <option key={g} value={g} />)}
+            </datalist>
+          )}
         </Group>
+
+        {kind === "bar" && (
+          <Group value="stacks" title="Stack groups">
+            <Sw label="Group name above each stack" checked={c.bar.groupLabels} onChange={(v) => patch("bar.groupLabels", v)} />
+            {groups.length === 0 ? (
+              <p className="text-xs text-muted-foreground">No groups. Type a name in a series' Stack group field to split the stacks side by side (e.g. Male / Female).</p>
+            ) : (
+              <div className="space-y-1.5">
+                {groups.map((g, k) => (
+                  <div key={g} className="flex items-center gap-1">
+                    <CommitText label={`Group ${k + 1} name`} value={g} hideLabel onCommit={(v) => apply((cur) => renameGroup(cur, g, v))} />
+                    <Button size="icon" variant="ghost" className="size-7 shrink-0" aria-label={`Move ${g} up`} disabled={k === 0} onClick={() => apply((cur) => moveGroup(cur, g, -1))}>
+                      <ChevronUp />
+                    </Button>
+                    <Button size="icon" variant="ghost" className="size-7 shrink-0" aria-label={`Move ${g} down`} disabled={k === groups.length - 1} onClick={() => apply((cur) => moveGroup(cur, g, 1))}>
+                      <ChevronDown />
+                    </Button>
+                    <Button size="icon" variant="ghost" className="size-7 shrink-0" aria-label={`Ungroup ${g}`} title="Ungroup" onClick={() => apply((cur) => renameGroup(cur, g, ""))}>
+                      <X />
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            )}
+            <p className="text-xs text-muted-foreground">Series in the same group stack together. Groups sit side by side in Stacked and 100% layouts. Colors repeat by position inside each group, so matching series share a color.</p>
+          </Group>
+        )}
 
         {cartesian && (
           <>
@@ -230,6 +281,11 @@ export function ChartInspector({ widget }: { widget: WidgetInstance }) {
               onChange={(v) => patch(kind === "bar" ? "bar.layout" : "shape.layout", v)}
               onAddSeries={() => apply((cur) => setSeriesCount(cur, 2))}
             />
+          )}
+          {kind === "bar" && c.bar.layout !== "grouped" && groups.length > 1 && (
+            <p className="rounded-md border border-dashed bg-muted/40 px-2 py-1.5 text-xs text-muted-foreground">
+              {groups.length} stack groups: each group stacks separately and the groups sit side by side per category.
+            </p>
           )}
           {kind === "bar" && (
             <div className="space-y-3 rounded-md border p-2">
@@ -332,6 +388,32 @@ export function ChartInspector({ widget }: { widget: WidgetInstance }) {
         </Group>
       </Accordion>
     </section>
+  )
+}
+
+// Text field that commits on blur or Enter, so renaming or regrouping does not run on every keystroke.
+function CommitText({ label, value, placeholder, list, hideLabel, onCommit }: { label: string; value: string; placeholder?: string; list?: string; hideLabel?: boolean; onCommit: (v: string) => void }) {
+  const id = useId()
+  const [draft, setDraft] = useState(value)
+  useEffect(() => setDraft(value), [value])
+  const commit = () => {
+    if (draft !== value) onCommit(draft)
+    else setDraft(value)
+  }
+  return (
+    <div className="grid min-w-0 flex-1 gap-1.5">
+      <Label htmlFor={id} className={hideLabel ? "sr-only" : "text-xs"}>{label}</Label>
+      <Input
+        id={id}
+        value={draft}
+        placeholder={placeholder}
+        list={list}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => e.key === "Enter" && commit()}
+        className="h-8"
+      />
+    </div>
   )
 }
 

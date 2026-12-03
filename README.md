@@ -21,7 +21,7 @@ shadcn/ui가 제공하는 컴포넌트와 차트 블록만으로 대시보드를
 
 | 카테고리 | 위젯 |
 |---|---|
-| Charts (37) | Area, Bar, Line, Pie, Radar, Radial, Tooltip 계열 shadcn 차트 블록 (아래 목록) |
+| Charts (38) | Area, Bar, Line, Pie, Radar, Radial, Tooltip 계열 shadcn 차트 블록 (아래 목록) |
 | Cards / KPI (5) | Stat card, Progress card, Text card, Card (header/content/footer), Carousel |
 | Data (11) | Table, Data table (checkbox + badge + pagination), Badge, Progress, Avatar, Alert, Skeleton, Spinner, Empty, Item, Scroll list |
 | Inputs / Controls (18) | Button, Button group, Input, Input group, Textarea, Field, Select, Switch, Checkbox, Radio group, Toggle, Toggle group, Tabs, Calendar, Slider, Pagination, Tooltip (preview), Hover card (preview) |
@@ -43,7 +43,7 @@ shadcn 컴포넌트를 추가하려면 `npx shadcn@latest add <name>`을 사용�
 ## 구조
 
 - `src/widgets/registry.tsx`: 위젯 등록부. 타입 → 라벨, 카테고리, 기본 크기, 기본 속성, 편집 가능한 필드 스키마, 컴포넌트.
-- `src/widgets/charts.tsx`, `src/widgets/basic.tsx`: 위젯 정의와 래퍼. 차트 위젯 37종은 `src/charts/presets.ts`의 프리셋이며, 공용 렌더러 `src/charts/ChartBlock.tsx`(shadcn `ChartContainer`/`ChartTooltip`/`ChartLegend` + Recharts)가 그립니다.
+- `src/widgets/charts.tsx`, `src/widgets/basic.tsx`: 위젯 정의와 래퍼. 차트 위젯 38종은 `src/charts/presets.ts`의 프리셋이며, 공용 렌더러 `src/charts/ChartBlock.tsx`(shadcn `ChartContainer`/`ChartTooltip`/`ChartLegend` + Recharts)가 그립니다.
 - `src/charts/settings.ts`: 차트 설정 모델(데이터, 축, 막대/선/영역/파이/레이더/방사 옵션, 타이포그래피). 위젯 인스턴스의 `chart` 필드로 저장되어 실행 취소, 자동 저장, Export/Import에 함께 담깁니다. 이전 형식 레이아웃은 불러올 때 기본값으로 채워집니다.
 - `src/components/editor/ChartInspector.tsx`: 차트 인스펙터(접을 수 있는 Text, Data, Series, X/Y axis, Layout & style, Labels & legend, Typography 섹션).
 - `src/widgets/frame-style.ts`: 위젯 색 속성을 프레임의 CSS 변수(`--card`, `--border`, `--chart-N`)로 매핑합니다.

@@ -22,6 +22,8 @@ export interface SeriesCfg {
   color: string
   visible: boolean
   values: number[]
+  /** Bar stack group. Series with the same non-empty group stack together; different groups sit side by side (Stacked / 100%). "" = the default group. */
+  group: string
 }
 
 export interface ChartSettings {
@@ -42,7 +44,8 @@ export interface ChartSettings {
     position: "left" | "right"
   }
   grid: { horizontal: boolean; vertical: boolean }
-  bar: { orientation: "vertical" | "horizontal"; layout: "grouped" | "stacked" | "percent"; radius: number; categoryGap: number; barGap: number; negativeColor: string }
+  /** groupLabels writes each stack group's name above its stack (stacked and 100% only). */
+  bar: { orientation: "vertical" | "horizontal"; layout: "grouped" | "stacked" | "percent"; radius: number; categoryGap: number; barGap: number; negativeColor: string; groupLabels: boolean }
   shape: { layout: "overlap" | "stacked" | "percent"; curve: Curve; strokeWidth: number; dots: boolean; dotSize: number; fillOpacity: number; gradient: boolean }
   pie: { innerRadius: number; labels: boolean; rings: boolean; centerText: string }
   radar: { grid: "polygon" | "circle"; dots: boolean; fillOpacity: number }
@@ -69,13 +72,15 @@ export interface ChartPreset {
   start: string
   /** Category labels, required when unit is "custom". Point count comes from series[0].values. */
   labels?: string[]
-  series: { name: string; values: number[]; color?: string }[]
+  series: { name: string; values: number[]; color?: string; group?: string }[]
   settings?: DeepPartial<Omit<ChartSettings, "data" | "title" | "description" | "footer">>
 }
 
 export const MIN_POINTS = 3
 export const MAX_POINTS = 60
-export const MAX_SERIES = 5
+export const MAX_SERIES = 12
+/** Size of the chart-N token cycle (chart-1..chart-5). */
+export const PALETTE_SIZE = 5
 
 export const DATE_UNITS: { value: DateUnit; label: string }[] = [
   { value: "day", label: "Day" },
@@ -134,12 +139,12 @@ export const BASE_SETTINGS: ChartSettings = {
     unit: "custom",
     start: "2024-01-01",
     labels: ["Item 1", "Item 2", "Item 3", "Item 4", "Item 5", "Item 6"],
-    series: [{ name: "Series 1", color: "", visible: true, values: [120, 200, 150, 180, 220, 190] }],
+    series: [{ name: "Series 1", color: "", visible: true, values: [120, 200, 150, 180, 220, 190], group: "" }],
   },
   xAxis: { show: true, title: "", format: "raw", interval: 0, rotation: 0, tickLine: false, axisLine: false },
   yAxis: { show: false, title: "", min: null, max: null, ticks: 0, format: "plain", prefix: "", suffix: "", position: "left" },
   grid: { horizontal: true, vertical: false },
-  bar: { orientation: "vertical", layout: "grouped", radius: 8, categoryGap: 10, barGap: 4, negativeColor: "" },
+  bar: { orientation: "vertical", layout: "grouped", radius: 8, categoryGap: 10, barGap: 4, negativeColor: "", groupLabels: false },
   shape: { layout: "overlap", curve: "natural", strokeWidth: 2, dots: false, dotSize: 4, fillOpacity: 0.4, gradient: false },
   pie: { innerRadius: 0, labels: false, rings: false, centerText: "" },
   radar: { grid: "polygon", dots: false, fillOpacity: 0.6 },
@@ -217,6 +222,7 @@ function normalizeData(raw: unknown, base: ChartSettings["data"]): ChartSettings
     color: typeof sr.color === "string" ? sr.color : "",
     visible: sr.visible !== false,
     values: fit(Array.isArray(sr.values) ? sr.values : [], n),
+    group: typeof sr.group === "string" ? sr.group : "",
   }))
   return { unit, start, labels, series }
 }
@@ -241,7 +247,7 @@ export function buildSettings(p: ChartPreset): ChartSettings {
       unit: p.unit,
       start: p.start,
       labels,
-      series: p.series.map((s) => ({ name: s.name, color: s.color ?? "", visible: true, values: s.values })),
+      series: p.series.map((s) => ({ name: s.name, color: s.color ?? "", visible: true, values: s.values, group: s.group ?? "" })),
     },
   }
   return normalize(raw, BASE_SETTINGS)
@@ -303,6 +309,7 @@ export function setSeriesCount(s: ChartSettings, count: number): ChartSettings {
             color: "",
             visible: true,
             values: genValues(n, "trend"),
+            group: "",
           })),
         ]
   return { ...s, data: { ...s.data, series } }
@@ -336,10 +343,56 @@ export function setPath<T>(obj: T, path: string, value: unknown): T {
 
 /** Series color with the chart-N fallback. */
 export function seriesColor(sr: SeriesCfg | undefined, j: number): string {
-  return sr?.color || `var(--chart-${(j % 5) + 1})`
+  return sr?.color || `var(--chart-${(j % PALETTE_SIZE) + 1})`
+}
+
+/**
+ * Resolved color of every series. An explicit color wins; otherwise the chart-N token is chosen by the
+ * series' position inside its stack group, so "20s" in Male and "20s" in Female share a color.
+ * Without groups this is the plain series index.
+ */
+export function seriesColors(series: SeriesCfg[]): string[] {
+  const seen = new Map<string, number>()
+  return series.map((sr) => {
+    const k = seen.get(sr.group) ?? 0
+    seen.set(sr.group, k + 1)
+    return sr.color || `var(--chart-${(k % PALETTE_SIZE) + 1})`
+  })
 }
 
 /** Per-category palette used by pie and radial (categories cycle through the series colors). */
 export function sliceColor(s: ChartSettings, i: number): string {
-  return seriesColor(s.data.series[i % MAX_SERIES], i % MAX_SERIES)
+  const k = i % PALETTE_SIZE
+  return seriesColor(s.data.series[k], k)
+}
+
+// ---------- stack groups ----------
+
+/** Distinct group names in first-appearance order, "" (default group) included when present. */
+export function groupOrder(series: SeriesCfg[]): string[] {
+  return [...new Set(series.map((sr) => sr.group))]
+}
+
+/** Named stack groups only, in display order. */
+export function stackGroups(series: SeriesCfg[]): string[] {
+  return groupOrder(series).filter((g) => g !== "")
+}
+
+/** Renames a group. An empty name, or a name equal to an existing group, merges into that group (empty = ungrouped). */
+export function renameGroup(s: ChartSettings, from: string, to: string): ChartSettings {
+  const name = to.trim()
+  if (name === from) return s
+  return { ...s, data: { ...s.data, series: s.data.series.map((sr) => (sr.group === from ? { ...sr, group: name } : sr)) } }
+}
+
+/** Swaps a group with its neighbour and re-sorts series so each group stays contiguous. */
+export function moveGroup(s: ChartSettings, group: string, dir: -1 | 1): ChartSettings {
+  const order = groupOrder(s.data.series)
+  const i = order.indexOf(group)
+  const t = i + dir
+  if (i < 0 || t < 0 || t >= order.length) return s
+  ;[order[i], order[t]] = [order[t], order[i]]
+  const rank = new Map(order.map((g, k) => [g, k]))
+  const series = [...s.data.series].sort((a, b) => (rank.get(a.group) ?? 0) - (rank.get(b.group) ?? 0))
+  return { ...s, data: { ...s.data, series } }
 }

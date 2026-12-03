@@ -5,7 +5,7 @@ import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, LabelList, Line, L
 
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
 import { ChartContainer, ChartLegend, ChartTooltip, type ChartConfig } from "@/components/ui/chart"
-import { formatLabel, formatNumber, seriesColor, sliceColor, type ChartKind, type ChartSettings, type Typo } from "@/charts/settings"
+import { formatLabel, formatNumber, seriesColors, sliceColor, type ChartKind, type ChartSettings, type Typo } from "@/charts/settings"
 import { cn } from "@/lib/utils"
 
 // One renderer for every chart block. The look comes from ChartSettings; the kind picks the Recharts primitives.
@@ -13,6 +13,7 @@ import { cn } from "@/lib/utils"
 
 type Row = Record<string, string | number>
 type Payload = { name?: string; value?: unknown; dataKey?: unknown; color?: string; payload?: { fill?: string } }
+const seriesIndexOf = (p: Payload) => Number(String(p.dataKey ?? "").slice(1))
 
 function textStyle(t: Typo, svg: boolean): CSSProperties {
   const style: CSSProperties = { fontSize: t.size, fontWeight: t.weight }
@@ -91,8 +92,9 @@ function ChartCard({ kind, s, lv }: { kind: ChartKind; s: ChartSettings; lv: Lev
   const gid = useId().replace(/[^a-zA-Z0-9]/g, "")
   const T = s.typography
   const series = s.data.series
-  const visible = series.map((sr, j) => ({ sr, j, key: `s${j}`, color: seriesColor(sr, j) })).filter((x) => x.sr.visible)
-  const config: ChartConfig = Object.fromEntries(series.map((sr, j) => [`s${j}`, { label: sr.name, color: seriesColor(sr, j) }]))
+  const colors = seriesColors(series)
+  const visible = series.map((sr, j) => ({ sr, j, key: `s${j}`, color: colors[j] })).filter((x) => x.sr.visible)
+  const config: ChartConfig = Object.fromEntries(series.map((sr, j) => [`s${j}`, { label: sr.name, color: colors[j] }]))
   const rows: Row[] = s.data.labels.map((label, i) => ({
     cat: label,
     ...Object.fromEntries(series.map((sr, j) => [`s${j}`, sr.values[i] ?? 0])),
@@ -105,6 +107,16 @@ function ChartCard({ kind, s, lv }: { kind: ChartKind; s: ChartSettings; lv: Lev
   const layout = kind === "bar" ? s.bar.layout : s.shape.layout
   const percent = cartesian && layout === "percent"
   const stacked = cartesian && layout !== "overlap" && layout !== "grouped"
+  // Bars with stack groups: series sharing a group stack together, groups sit side by side. Other kinds stack in one group.
+  const stackGroupOf = (j: number) => (kind === "bar" ? series[j].group : "")
+  const stackIdOf = (j: number) => `stack:${stackGroupOf(j)}`
+  // Last visible series of each stack; it carries the rounded cap and the stack-level label.
+  const lastOfStack = new Set<number>()
+  const seenStack = new Set<string>()
+  for (const x of [...visible].reverse()) {
+    const g = stackGroupOf(x.j)
+    if (!seenStack.has(g)) { seenStack.add(g); lastOfStack.add(x.j) }
+  }
   const stackOffset = percent ? ("expand" as const) : undefined
   const fmtTick = (v: number) => (percent ? `${Math.round(v * 100)}%` : formatNumber(v, s.yAxis))
   const valueDomain: [number | "auto", number | "auto"] = percent ? [0, 1] : [s.yAxis.min ?? "auto", s.yAxis.max ?? "auto"]
@@ -147,36 +159,50 @@ function ChartCard({ kind, s, lv }: { kind: ChartKind; s: ChartSettings; lv: Lev
   )
   const legend = lv.legend ? <ChartLegend verticalAlign={s.legend.position === "top" ? "top" : "bottom"} content={<LegendBody s={s} />} /> : null
   // Bar value labels: per-bar for grouped, centered per segment for stacked, optional stack total and percent share.
+  // Totals and shares are per stack, so each stack group normalizes on its own.
   const raw = (key: string, i: number) => Number(rows[i]?.[key] ?? 0)
-  const totals = rows.map((_, i) => visible.reduce((a, x) => a + raw(x.key, i), 0))
-  const barLabels = (key: string, last: boolean) => {
-    if (!s.valueLabels.show) return null
+  const stackTotals = (group: string) => rows.map((_, i) => visible.reduce((a, x) => (stackGroupOf(x.j) === group ? a + raw(x.key, i) : a), 0))
+  const barLabels = (j: number, key: string) => {
     const fs = T.label.size
     const weight = T.label.weight
     const outside = T.label.color || "var(--foreground)"
     const inside = T.label.color || "#ffffff"
+    const group = stackGroupOf(j)
+    const last = lastOfStack.has(j)
     const val = (i: number) => formatNumber(raw(key, i), s.yAxis)
-    if (layout === "stacked" || layout === "percent") {
+    if (stacked) {
+      const totals = stackTotals(group)
       const share = layout === "percent" && s.valueLabels.percent
-      const seg = (
+      const showTotal = last && layout === "stacked" && s.valueLabels.show && s.valueLabels.total
+      const groupName = last && s.bar.groupLabels && kind === "bar" ? group : ""
+      const seg = s.valueLabels.show ? (
         <LabelList
           key="seg"
           content={barLabel({ text: (i) => (share ? `${totals[i] ? Math.round((raw(key, i) / totals[i]) * 100) : 0}%` : val(i)), place: "center", fit: true, fontSize: fs, weight, fill: inside })}
         />
-      )
-      const total = last && layout === "stacked" && s.valueLabels.total
+      ) : null
+      // One label above the stack: group name, stack total, or both.
+      const top = groupName || showTotal ? (
+        <LabelList
+          key="top"
+          content={barLabel({
+            text: (i) => [groupName, showTotal ? formatNumber(totals[i], s.yAxis) : ""].filter(Boolean).join(" · "),
+            place: horiz ? "right" : "top",
+            fit: false,
+            fontSize: fs,
+            weight,
+            fill: outside,
+          })}
+        />
+      ) : null
       return (
         <>
           {seg}
-          {total ? (
-            <LabelList
-              key="total"
-              content={barLabel({ text: (i) => formatNumber(totals[i], s.yAxis), place: horiz ? "right" : "top", fit: false, fontSize: fs, weight, fill: outside })}
-            />
-          ) : null}
+          {top}
         </>
       )
     }
+    if (!s.valueLabels.show) return null
     const place: BarLabelPlace = s.valueLabels.position === "inside" ? (horiz ? "insideRight" : "insideTop") : horiz ? "right" : "top"
     return (
       <LabelList
@@ -219,15 +245,14 @@ function ChartCard({ kind, s, lv }: { kind: ChartKind; s: ChartSettings; lv: Lev
         )}
         {tooltip}
         {legend}
-        {visible.map(({ j, key, color }, k) => {
-          const last = k === visible.length - 1
-          const radius = stacked && !last ? ([0, 0, 0, 0] as [number, number, number, number]) : cap
+        {visible.map(({ j, key, color }) => {
+          const radius = stacked && !lastOfStack.has(j) ? ([0, 0, 0, 0] as [number, number, number, number]) : cap
           return (
-            <Bar key={key} dataKey={key} name={series[j].name} fill={color} stackId={stacked ? "stack" : undefined} radius={radius} isAnimationActive={false}>
+            <Bar key={key} dataKey={key} name={series[j].name} fill={color} stackId={stacked ? stackIdOf(j) : undefined} radius={radius} isAnimationActive={false}>
               {j === visible[0].j && s.bar.negativeColor
                 ? rows.map((row, i) => <Cell key={i} fill={Number(row[key]) < 0 ? s.bar.negativeColor : color} />)
                 : null}
-              {barLabels(key, last)}
+              {barLabels(j, key)}
             </Bar>
           )
         })}
@@ -253,15 +278,15 @@ function ChartCard({ kind, s, lv }: { kind: ChartKind; s: ChartSettings; lv: Lev
         <YAxis {...valCommon} width="auto" orientation={s.yAxis.position} label={valTitle} />
         {tooltip}
         {legend}
-        {visible.map(({ sr, key, color }) => {
+        {visible.map(({ j, sr, key, color }) => {
           const dot = sh.dots ? { r: sh.dotSize, fill: color, strokeWidth: 0 } : false
-          const common = { key, dataKey: key, name: sr.name, type: sh.curve, stroke: color, strokeWidth: sh.strokeWidth, dot, activeDot: { r: sh.dotSize + 2 }, stackId: stacked ? "stack" : undefined, isAnimationActive: false }
+          const common = { dataKey: key, name: sr.name, type: sh.curve, stroke: color, strokeWidth: sh.strokeWidth, dot, activeDot: { r: sh.dotSize + 2 }, stackId: stacked ? stackIdOf(j) : undefined, isAnimationActive: false }
           return kind === "area" ? (
-            <Area {...common} fill={sh.gradient ? `url(#${gid}-${key})` : color} fillOpacity={sh.gradient ? 1 : sh.fillOpacity}>
+            <Area key={key} {...common} fill={sh.gradient ? `url(#${gid}-${key})` : color} fillOpacity={sh.gradient ? 1 : sh.fillOpacity}>
               {valueLabel(key, "top", false)}
             </Area>
           ) : (
-            <Line {...common}>{valueLabel(key, "top", false)}</Line>
+            <Line key={key} {...common}>{valueLabel(key, "top", false)}</Line>
           )
         })}
       </Chart>
@@ -380,35 +405,66 @@ function TooltipBody({ active, payload, label, s, kind }: { active?: boolean; pa
   const isPie = kind === "pie" || kind === "radial"
   const title = isPie ? items[0].name : formatLabel(String(label ?? ""), s.data.unit, s.xAxis.format)
   const nameOf = (p: Payload) => {
-    const idx = Number(String(p.dataKey ?? "").slice(1))
+    const idx = seriesIndexOf(p)
     return !isPie && Number.isInteger(idx) && s.data.series[idx] ? s.data.series[idx].name : (p.name ?? "")
   }
-  const total = items.reduce((a, p) => a + Number(p.value), 0)
   const ind = s.tooltip.indicator
+  const row = (p: Payload, i: number) => (
+    <div key={i} className="flex items-center gap-2">
+      {ind !== "none" && <span className={cn(ind === "dot" ? "size-2.5 rounded-[2px]" : "h-3.5 w-0.5")} style={{ background: p.color ?? p.payload?.fill }} />}
+      <span className="flex-1 text-muted-foreground">{nameOf(p)}</span>
+      <span className="font-mono font-medium text-foreground tabular-nums">{formatNumber(Number(p.value), s.yAxis)}</span>
+    </div>
+  )
+  const totalRow = (sum: number, count: number) =>
+    s.tooltip.total && count > 1 && (
+      <div className="flex items-center gap-2 border-t pt-1.5 font-medium">
+        <span className="flex-1">Total</span>
+        <span className="font-mono tabular-nums">{formatNumber(sum, s.yAxis)}</span>
+      </div>
+    )
+  const sum = (list: Payload[]) => list.reduce((a, p) => a + Number(p.value), 0)
+
+  // Stack groups: one block per group, each with its own total. Ungrouped series keep the flat list.
+  const groupOf = (p: Payload) => (kind === "bar" ? s.data.series[seriesIndexOf(p)]?.group ?? "" : "")
+  const grouped = items.some((p) => groupOf(p) !== "")
+  if (grouped) {
+    const blocks = new Map<string, Payload[]>()
+    for (const p of items) blocks.set(groupOf(p), [...(blocks.get(groupOf(p)) ?? []), p])
+    return (
+      <div className="grid min-w-36 gap-1.5 rounded-lg border border-border/50 bg-background px-2.5 py-1.5 shadow-xl" style={textStyle(s.typography.tooltip, false)}>
+        {!s.tooltip.hideLabel && <div className="font-medium">{title}</div>}
+        {[...blocks].map(([group, list]) => (
+          <div key={group || "_"} className="grid gap-1.5">
+            {group && <div className="border-t pt-1.5 text-xs font-medium text-foreground">{group}</div>}
+            {list.map(row)}
+            {totalRow(sum(list), list.length)}
+          </div>
+        ))}
+      </div>
+    )
+  }
   return (
     <div className="grid min-w-36 gap-1.5 rounded-lg border border-border/50 bg-background px-2.5 py-1.5 shadow-xl" style={textStyle(s.typography.tooltip, false)}>
       {!s.tooltip.hideLabel && <div className="font-medium">{title}</div>}
-      {items.map((p, i) => (
-        <div key={i} className="flex items-center gap-2">
-          {ind !== "none" && <span className={cn(ind === "dot" ? "size-2.5 rounded-[2px]" : "h-3.5 w-0.5")} style={{ background: p.color ?? p.payload?.fill }} />}
-          <span className="flex-1 text-muted-foreground">{nameOf(p)}</span>
-          <span className="font-mono font-medium text-foreground tabular-nums">{formatNumber(Number(p.value), s.yAxis)}</span>
-        </div>
-      ))}
-      {s.tooltip.total && items.length > 1 && (
-        <div className="flex items-center gap-2 border-t pt-1.5 font-medium">
-          <span className="flex-1">Total</span>
-          <span className="font-mono tabular-nums">{formatNumber(total, s.yAxis)}</span>
-        </div>
-      )}
+      {items.map(row)}
+      {totalRow(sum(items), items.length)}
     </div>
   )
 }
 
+// Same name and color across stack groups (e.g. "20s" under Male and Female) is listed once.
 function LegendBody({ payload, s }: { payload?: { value?: unknown; color?: string }[]; s: ChartSettings }) {
+  const seen = new Set<string>()
+  const unique = (payload ?? []).filter((p) => {
+    const k = `${String(p.value ?? "")}|${p.color ?? ""}`
+    if (seen.has(k)) return false
+    seen.add(k)
+    return true
+  })
   return (
     <ul className="flex flex-wrap items-center justify-center gap-4 pt-2" style={textStyle(s.typography.legend, false)}>
-      {payload?.map((p, i) => (
+      {unique.map((p, i) => (
         <li key={i} className="flex items-center gap-1.5">
           <span className="size-2 rounded-[2px]" style={{ background: p.color }} />
           {String(p.value ?? "")}

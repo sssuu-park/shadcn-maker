@@ -151,9 +151,11 @@ function defaultToken(key: string): string {
 
 function NumberField({ label, value, min, max, step = 1, onChange }: { label: string; value: number; min?: number; max?: number; step?: number; onChange: (v: number) => void }) {
   const [draft, setDraft] = useState(String(value))
+  const [focused, setFocused] = useState(false)
+  // While typing, keep the raw text: min/max clamping would otherwise rewrite "3" → "120" mid-entry.
   useEffect(() => {
-    setDraft((prev) => (Number(prev) === value ? prev : String(value)))
-  }, [value])
+    if (!focused) setDraft(String(value))
+  }, [value, focused])
   return (
     <label className="grid gap-1 text-xs text-muted-foreground">
       {label}
@@ -168,7 +170,11 @@ function NumberField({ label, value, min, max, step = 1, onChange }: { label: st
           const n = Number(e.target.value)
           if (e.target.value !== "" && Number.isFinite(n)) onChange(n)
         }}
-        onBlur={() => setDraft(String(value))}
+        onFocus={() => setFocused(true)}
+        onBlur={() => {
+          setFocused(false)
+          setDraft(String(value))
+        }}
         className="h-8 text-foreground tabular-nums"
       />
     </label>

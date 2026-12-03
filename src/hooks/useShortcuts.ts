@@ -16,6 +16,26 @@ export function useShortcuts() {
       const mod = e.metaKey || e.ctrlKey
       const key = e.key.toLowerCase()
 
+      // Present mode: only view-level keys; the editor shortcuts below are inactive.
+      if (st.present) {
+        // Esc, F or Ctrl/⌘+Enter leave present mode (browser fullscreen exit is handled in the store).
+        if (e.key === "Escape" || (key === "f" && !mod) || (mod && e.key === "Enter")) {
+          e.preventDefault()
+          st.stopPresent()
+        }
+        return
+      }
+      if (key === "f" && !mod && !e.altKey) {
+        e.preventDefault()
+        st.startPresent()
+        return
+      }
+      if (mod && e.key === "Enter") {
+        e.preventDefault()
+        st.startPresent()
+        return
+      }
+
       if (mod && key === "z") {
         e.preventDefault()
         if (e.shiftKey) st.redo()

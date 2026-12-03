@@ -12,7 +12,8 @@ permissions:
 
 concurrency:
   group: pages
-  cancel-in-progress: true
+  # Keep in-flight Pages deployments; cancelling them can leave the site half-deployed.
+  cancel-in-progress: false
 
 jobs:
   build:

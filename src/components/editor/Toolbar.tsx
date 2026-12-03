@@ -1,5 +1,5 @@
 import { useRef } from "react"
-import { Download, Eye, Grid3x3, Magnet, Minus, Plus, Redo2, RotateCcw, Undo2, Upload } from "lucide-react"
+import { Download, Eye, Grid3x3, Magnet, Maximize, Minus, Plus, Redo2, RotateCcw, Undo2, Upload } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -51,10 +51,10 @@ export function Toolbar() {
   }
 
   return (
-    <header className="flex flex-wrap items-center gap-2 border-b bg-background px-3 py-2">
+    <header className="flex shrink-0 flex-wrap items-center gap-2 border-b bg-background px-3 py-2">
       <div className="mr-2 flex items-baseline gap-2">
         <span className="font-semibold">shadcn Dashboard Maker</span>
-        <span className="hidden text-xs text-muted-foreground xl:inline">Delete · Ctrl/⌘+D duplicate · arrows nudge (Shift ×10) · Ctrl/⌘+Z undo</span>
+        <span className="hidden text-xs text-muted-foreground 2xl:inline">Delete · Ctrl/⌘+D duplicate · arrows nudge (Shift ×10) · Ctrl/⌘+Z undo</span>
       </div>
       <div className="flex items-center gap-1">
         <Button size="icon-sm" variant="ghost" aria-label="Undo" title="Undo (Ctrl/⌘+Z)" disabled={!canUndo} onClick={() => useDashboard.getState().undo()}>
@@ -102,6 +102,9 @@ export function Toolbar() {
         </Button>
       </div>
       <div className="ml-auto flex items-center gap-1">
+        <Button size="sm" variant="outline" onClick={() => useDashboard.getState().startPresent()} title="Present (F or Ctrl/⌘+Enter)">
+          <Maximize /> Present
+        </Button>
         <Button size="sm" variant="outline" onClick={exportJson}>
           <Download /> Export
         </Button>

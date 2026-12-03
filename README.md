@@ -14,6 +14,7 @@ shadcn/ui가 제공하는 컴포넌트와 차트 블록만으로 대시보드를
 - **인스펙터**: X/Y/W/H 숫자 입력(드래그와 양방향 동기화), 위젯별 텍스트·변형(variant/size) 속성, 배경/글자/테두리 색, 차트 시리즈 색(`chart-1..5`), 외형(투명도, 모서리 radius, 패딩, shadcn shadow 단계 xs–xl), 아트보드 기준 정렬(좌/가운데/우/상/중/하). 색은 컬러 피커, hex 입력, 테마 토큰 스와치로 고를 수 있습니다. 텍스트 위젯은 더블클릭으로 바로 편집합니다.
 - **테마 패널**: 선택된 위젯이 없을 때 표시. 프리셋 12종(shadcn 공식 neutral/stone/zinc/gray/slate + 컬러 blue/green/orange/rose/violet/yellow/red)을 원클릭으로 적용하고, Light/Dark 토큰과 radius를 실시간으로 바꿉니다. 기본값은 blue 프리셋입니다.
 - **미리보기**: 켜면 위젯 내부(탭, 스위치, 차트 툴팁 등)가 실제로 동작합니다.
+- **프레젠테이션**: 툴바의 Present 버튼 또는 F / Ctrl·⌘+Enter로 편집 화면 없이 전체 화면 보기(위젯은 상호작용 가능). Esc로 종료합니다. `#present` 주소로 바로 열 수 있습니다.
 - **저장**: 레이아웃은 localStorage에 자동 저장(실패해도 편집은 계속됨). Export/Import(JSON), Reset, Undo/Redo(Ctrl/⌘+Z, Shift+Ctrl/⌘+Z).
 
 ## 포함된 위젯 (82종)

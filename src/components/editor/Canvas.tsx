@@ -174,7 +174,7 @@ export function Canvas() {
   )
 }
 
-function WidgetNode({
+export function WidgetNode({
   widget: w,
   selected,
   preview,

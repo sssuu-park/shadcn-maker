@@ -54,6 +54,8 @@ export interface DashboardState extends Snapshot {
   showGrid: boolean
   snap: boolean
   preview: boolean
+  /** Present mode: editor chrome hidden, artboard scaled to the viewport (not persisted). */
+  present: boolean
   zoom: number
   zoomMode: "fit" | "manual"
   past: Snapshot[]
@@ -74,6 +76,8 @@ export interface DashboardState extends Snapshot {
   setShowGrid: (v: boolean) => void
   setSnap: (v: boolean) => void
   setPreview: (v: boolean) => void
+  startPresent: () => void
+  stopPresent: () => void
   setZoom: (z: number) => void
   setFitZoom: (z: number) => void
   setZoomMode: (mode: "fit" | "manual") => void
@@ -202,6 +206,7 @@ export const useDashboard = create<DashboardState>()((set, get) => ({
   showGrid: saved?.showGrid ?? true,
   snap: saved?.snap ?? true,
   preview: false,
+  present: typeof window !== "undefined" && window.location.hash === "#present",
   zoom: 0.5,
   zoomMode: "fit",
   past: [],
@@ -326,6 +331,15 @@ export const useDashboard = create<DashboardState>()((set, get) => ({
   setShowGrid: (v) => set({ showGrid: v }),
   setSnap: (v) => set({ snap: v }),
   setPreview: (v) => set({ preview: v, selectedId: v ? null : get().selectedId }),
+  startPresent: () => {
+    set({ present: true, selectedId: null })
+    // Browser fullscreen is best effort: if denied or unsupported, the in-page full-viewport view still works.
+    document.documentElement.requestFullscreen?.().catch(() => {})
+  },
+  stopPresent: () => {
+    set({ present: false })
+    if (document.fullscreenElement) void document.exitFullscreen?.().catch(() => {})
+  },
   setZoom: (z) => set({ zoom: clamp(Math.round(z * 100) / 100, ZOOM_MIN, ZOOM_MAX), zoomMode: "manual" }),
   setFitZoom: (z) => set({ zoom: clamp(Math.round(z * 100) / 100, ZOOM_MIN, ZOOM_MAX) }),
   setZoomMode: (mode) => set({ zoomMode: mode }),
@@ -357,6 +371,7 @@ export const useDashboard = create<DashboardState>()((set, get) => ({
     set({
       widgets: prev.widgets,
       theme: prev.theme,
+      selectedId: prev.widgets.some((w) => w.id === s.selectedId) ? s.selectedId : null,
       past: s.past.slice(0, -1),
       future: [snapshotOf(s), ...s.future],
       coalesce: null,
@@ -370,6 +385,7 @@ export const useDashboard = create<DashboardState>()((set, get) => ({
     set({
       widgets: next.widgets,
       theme: next.theme,
+      selectedId: next.widgets.some((w) => w.id === s.selectedId) ? s.selectedId : null,
       past: pushPast(s.past, snapshotOf(s)),
       future: s.future.slice(1),
       coalesce: null,
@@ -400,6 +416,13 @@ export const useDashboard = create<DashboardState>()((set, get) => ({
     })
   },
 }))
+
+// Leaving browser fullscreen (Esc, or the browser UI) also leaves present mode.
+if (typeof document !== "undefined") {
+  document.addEventListener("fullscreenchange", () => {
+    if (!document.fullscreenElement && useDashboard.getState().present) useDashboard.setState({ present: false })
+  })
+}
 
 // Autosave (debounced). Failures are swallowed inside saveState.
 let timer: number | undefined

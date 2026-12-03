@@ -79,8 +79,8 @@ export interface ChartPreset {
 export const MIN_POINTS = 3
 export const MAX_POINTS = 60
 export const MAX_SERIES = 12
-/** Size of the chart-N token cycle (chart-1..chart-5). */
-export const PALETTE_SIZE = 5
+/** Size of the chart-N token cycle. */
+export const PALETTE_SIZE = MAX_SERIES
 
 export const DATE_UNITS: { value: DateUnit; label: string }[] = [
   { value: "day", label: "Day" },

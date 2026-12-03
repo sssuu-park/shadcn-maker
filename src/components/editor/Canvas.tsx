@@ -155,7 +155,7 @@ export function Canvas() {
     width: CANVAS_W,
     height: canvasH,
     transform: `scale(${zoom})`,
-    ...themeVars(theme.overrides[theme.mode]),
+    ...themeVars(theme),
     ...(showGrid ? GRID_BG : {}),
   }
 

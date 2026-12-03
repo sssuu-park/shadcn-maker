@@ -5,6 +5,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Separator } from "@/components/ui/separator"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { CHART_PALETTES, CHART_SWATCH_TOKENS, MATCH_THEME } from "@/lib/chart-palettes"
 import { COLOR_TOKENS } from "@/lib/theme"
 import { DEFAULT_PRESET, THEME_PRESETS } from "@/lib/theme-presets"
 import { CANVAS_W, clampCanvasH, DEFAULT_CANVAS_H, FOLD_H, MAX_CANVAS_H, useDashboard, type ThemeMode, type WidgetInstance } from "@/store/dashboard"
@@ -182,6 +183,8 @@ function CanvasSection() {
 function ThemePanel() {
   const mode = useDashboard((s) => s.theme.mode)
   const overrides = useDashboard((s) => s.theme.overrides[s.theme.mode])
+  const chartPalette = useDashboard((s) => s.theme.chartPalette)
+  const setChartPalette = useDashboard((s) => s.setChartPalette)
   const setTheme = useDashboard((s) => s.setTheme)
   const setToken = useDashboard((s) => s.setToken)
   const applyPreset = useDashboard((s) => s.applyPreset)
@@ -195,6 +198,36 @@ function ThemePanel() {
           <div className="text-base font-semibold">Theme</div>
           <p className="text-xs text-muted-foreground">Nothing selected. Changes apply live to the artboard in the chosen mode.</p>
         </div>
+        <Tabs value={mode} onValueChange={(v) => setTheme(v as ThemeMode)}>
+          <TabsList className="w-full">
+            <TabsTrigger value="light" className="flex-1">Light</TabsTrigger>
+            <TabsTrigger value="dark" className="flex-1">Dark</TabsTrigger>
+          </TabsList>
+        </Tabs>
+        <section className="space-y-2" aria-labelledby="chart-palette-heading">
+          <h3 id="chart-palette-heading" className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Chart palette</h3>
+          <div className="grid grid-cols-2 gap-1.5">
+            {[
+              { id: MATCH_THEME, label: "Match theme", colors: CHART_SWATCH_TOKENS.map((token) => overrides[token] || `var(--${token})`) },
+              ...CHART_PALETTES.map(({ id, label, ...colors }) => ({ id, label, colors: colors[mode].slice(0, 6) })),
+            ].map(({ id, label, colors }) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={chartPalette === id}
+                onClick={() => setChartPalette(id)}
+                className="grid gap-1.5 rounded-md border bg-card px-2 py-1.5 text-left text-xs font-medium hover:bg-accent focus-visible:outline-2 aria-pressed:border-primary aria-pressed:bg-accent"
+              >
+                {label}
+                <span aria-hidden="true" className="grid grid-cols-6 gap-0.5">
+                  {colors.map((color, i) => (
+                    <span key={i} className="h-2.5 rounded-xs border" style={{ backgroundColor: color }} />
+                  ))}
+                </span>
+              </button>
+            ))}
+          </div>
+        </section>
         <section className="space-y-2">
           <SectionTitle>Preset</SectionTitle>
           <div className="grid grid-cols-2 gap-1.5">
@@ -208,7 +241,7 @@ function ThemePanel() {
               >
                 <span className="font-medium">{p.label}</span>
                 <span className="flex gap-0.5">
-                  {["chart-1", "chart-2", "chart-3", "chart-4", "chart-5"].map((t) => (
+                  {CHART_SWATCH_TOKENS.map((t) => (
                     <span key={t} className="size-2.5 rounded-full border" style={{ background: p.light[t] }} />
                   ))}
                 </span>
@@ -217,12 +250,6 @@ function ThemePanel() {
           </div>
           <p className="text-xs text-muted-foreground">Presets set light and dark tokens. Editing a token below customizes it.</p>
         </section>
-        <Tabs value={mode} onValueChange={(v) => setTheme(v as ThemeMode)}>
-          <TabsList className="w-full">
-            <TabsTrigger value="light" className="flex-1">Light</TabsTrigger>
-            <TabsTrigger value="dark" className="flex-1">Dark</TabsTrigger>
-          </TabsList>
-        </Tabs>
         <section className="space-y-3">
           <div className="flex items-center justify-between">
             <SectionTitle>Tokens</SectionTitle>
@@ -230,7 +257,7 @@ function ThemePanel() {
               <RotateCcw /> reset
             </Button>
           </div>
-          {COLOR_TOKENS.map(({ token, label }) => (
+          {COLOR_TOKENS.filter(({ token }) => chartPalette === MATCH_THEME || !CHART_SWATCH_TOKENS.includes(token)).map(({ token, label }) => (
             <ColorField
               key={token}
               label={label}
